@@ -1,0 +1,33 @@
+import 'dart:convert';
+
+import 'package:shared_preferences/shared_preferences.dart';
+
+class BillHistoryService {
+  static const _prefix = 'bill_reference_history_';
+
+  Future<List<String>> load(String companyId) async {
+    final preferences = await SharedPreferences.getInstance();
+    final raw = preferences.getString('$_prefix$companyId');
+    if (raw == null || raw.isEmpty) {
+      return const [];
+    }
+
+    try {
+      final values = jsonDecode(raw) as List<dynamic>;
+      return values.whereType<String>().toList(growable: false);
+    } on FormatException {
+      return const [];
+    }
+  }
+
+  Future<void> save(String companyId, String referenceNumber) async {
+    final preferences = await SharedPreferences.getInstance();
+    final history = (await load(companyId)).toList(growable: true);
+    history.remove(referenceNumber);
+    history.insert(0, referenceNumber);
+    await preferences.setString(
+      '$_prefix$companyId',
+      jsonEncode(history.take(10).toList(growable: false)),
+    );
+  }
+}
