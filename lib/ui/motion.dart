@@ -1,8 +1,9 @@
-import 'dart:io' show Platform;
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+
+import '../utils/test_environment.dart';
 
 /// Shared motion vocabulary for the app.
 ///
@@ -37,8 +38,7 @@ abstract final class AppMotion {
 
   static bool get launch => launchOverride ?? !_automatedTests;
 
-  static bool get _automatedTests =>
-      Platform.environment.containsKey('FLUTTER_TEST');
+  static bool get _automatedTests => isTestEnvironment;
 }
 
 /// Fades and slides a child into place once, optionally after a delay.

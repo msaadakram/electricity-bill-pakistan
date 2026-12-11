@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
@@ -680,11 +681,12 @@ class _BillWebViewScreenState extends State<BillWebViewScreen> {
                 icon: const Icon(Icons.print_outlined),
                 onPressed: () => unawaited(_printBillPage()),
               ),
-              IconButton(
-                tooltip: 'Share bill image',
-                icon: const Icon(Icons.share_outlined),
-                onPressed: () => unawaited(_shareBillScreenshot()),
-              ),
+              if (!kIsWeb)
+                IconButton(
+                  tooltip: 'Share bill image',
+                  icon: const Icon(Icons.share_outlined),
+                  onPressed: () => unawaited(_shareBillScreenshot()),
+                ),
             ],
           ],
           bottom: _error == null && _progress < 100
@@ -698,7 +700,8 @@ class _BillWebViewScreenState extends State<BillWebViewScreen> {
                 )
               : null,
         ),
-        floatingActionButton: widget.showQrButton && _loaded && _error == null
+        floatingActionButton:
+            widget.showQrButton && !kIsWeb && _loaded && _error == null
             ? FloatingActionButton(
                 tooltip: 'Scan QR from bill',
                 backgroundColor: const Color(0xFFF6B335),

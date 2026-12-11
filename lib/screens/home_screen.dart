@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io' show Platform;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -13,6 +12,7 @@ import '../ui/app_theme.dart';
 import '../ui/design.dart';
 import '../ui/motion.dart';
 import '../widgets/app_drawer.dart';
+import '../utils/test_environment.dart';
 import '../widgets/rate_us_dialog.dart';
 import '../widgets/home_companies.dart';
 import '../widgets/home_footer.dart';
@@ -38,9 +38,7 @@ class HomeScreen extends StatefulWidget {
   /// "outside Pakistan?" dialog until answered. Skipped under
   /// `flutter test` (like the launch reveal) so widget tests start on
   /// the plain home screen; tests can flip this flag to exercise them.
-  static bool skipFirstRunDialogsForTesting = Platform.environment.containsKey(
-    'FLUTTER_TEST',
-  );
+  static bool skipFirstRunDialogsForTesting = isTestEnvironment;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
