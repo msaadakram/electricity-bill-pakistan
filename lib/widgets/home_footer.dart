@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../app_info.dart';
 import '../ui/app_theme.dart';
 import '../ui/motion.dart';
 
@@ -54,9 +55,8 @@ class HomeFooter extends StatelessWidget {
                     const SizedBox(height: 7),
                     Text(
                       'A convenient bill viewer and energy planner. Bill data is supplied by the respective utility websites.',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: AppColors.mint,
-                      ),
+                      style: Theme.of(context).textTheme.bodySmall
+                          ?.copyWith(color: AppColors.mint),
                     ),
                   ],
                 ),
@@ -87,15 +87,11 @@ class HomeFooter extends StatelessWidget {
           const SizedBox(height: 14),
           Row(
             children: [
-              const Icon(
-                Icons.eco_rounded,
-                size: 14,
-                color: AppColors.primary,
-              ),
+              const Icon(Icons.eco_rounded, size: 14, color: AppColors.primary),
               const SizedBox(width: 7),
               Expanded(
                 child: Text(
-                  'Built for Pakistan and overseas providers · V: 4.3.2',
+                  'Built for Pakistan and overseas providers · V: ${AppInfo.version}',
                   style: const TextStyle(
                     fontFamily: AppTheme.bodyFont,
                     color: AppColors.mint,
@@ -128,7 +124,9 @@ class _FooterLink extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+          // 16dp vertical padding keeps the link at/over the 48dp minimum
+          // touch target (9dp measured only ~36dp tall).
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [

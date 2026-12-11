@@ -7,6 +7,7 @@ import 'package:billchecker/screens/bill_detail_screen.dart';
 import 'package:billchecker/screens/reference_screen.dart';
 import 'package:billchecker/services/bill_api_service.dart';
 import 'package:billchecker/services/bill_history_service.dart';
+import 'package:billchecker/ui/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -99,10 +100,10 @@ void main() {
     expect(find.text('Due Date: 25-03-2026'), findsOneWidget);
     expect(find.text('UNPAID'), findsOneWidget);
     expect(find.text('Amount to Pay: Rs. 2450'), findsOneWidget);
-    expect(find.text('Payable Before Due Date: '), findsOneWidget);
-    expect(find.text('Payable After Due Date: '), findsOneWidget);
+    expect(find.text('Payable Before Due Date: N/A'), findsOneWidget);
+    expect(find.text('Payable After Due Date: N/A'), findsOneWidget);
     expect(
-      find.text('Applicable Charges (PKR): \nFed Payment: Rs '),
+      find.text('Applicable Charges (PKR): N/A\nFed Payment: N/A'),
       findsOneWidget,
     );
   });
@@ -114,7 +115,9 @@ void main() {
     await tester.pumpAndSettle();
 
     final badge = tester.widget<Text>(find.text('UNPAID'));
-    expect(badge.style?.color, const Color(0xFFF57C00));
+    // The warning token was darkened from #F57C00 so the chip text passes
+    // WCAG AA on its tint; assert against the token, not the old hex.
+    expect(badge.style?.color, AppColors.warning);
     expect(badge.style?.fontWeight, FontWeight.w700);
   });
 

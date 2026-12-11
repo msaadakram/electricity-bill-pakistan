@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../ui/app_theme.dart';
 import '../ui/design.dart';
+import '../utils/calculations.dart';
+import '../utils/parse.dart';
 import '../widgets/calculator_parts.dart';
 
 class BatteryLifeScreen extends StatefulWidget {
@@ -30,52 +32,88 @@ class _BatteryLifeScreenState extends State<BatteryLifeScreen> {
   }
 
   void _calculate() {
-    final count = double.tryParse(_batteries.text) ?? 0;
-    final capacity = double.tryParse(_capacity.text) ?? 0;
-    final voltage = double.tryParse(_voltage.text) ?? 0;
-    final load = double.tryParse(_load.text) ?? 0;
-    final efficiency = (double.tryParse(_efficiency.text) ?? 0) / 100;
-    if (count <= 0 ||
+    final count = parseFiniteDouble(_batteries.text);
+    final capacity = parseFiniteDouble(_capacity.text);
+    final voltage = parseFiniteDouble(_voltage.text);
+    final load = parseFiniteDouble(_load.text);
+    final efficiencyInput = parseFiniteDouble(_efficiency.text);
+
+    final wiring = switch (_connection) {
+      'Series Batteries' => BatteryWiring.series,
+      'Parallel Batteries' => BatteryWiring.parallel,
+      _ => BatteryWiring.single,
+    };
+    // A single battery ignores the (disabled) battery-count field entirely.
+    final countValid =
+        wiring == BatteryWiring.single ||
+        (count != null &&
+            count >= 1 &&
+            count == count.roundToDouble() &&
+            count <= 64);
+    final efficiency = efficiencyInput == null ? null : efficiencyInput / 100;
+    if (!countValid ||
+        capacity == null ||
         capacity <= 0 ||
+        voltage == null ||
         voltage <= 0 ||
+        load == null ||
         load <= 0 ||
+        efficiency == null ||
         efficiency <= 0 ||
         efficiency > 1) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Enter valid battery and load values.')),
+        const SnackBar(
+          content: Text(
+            'Enter valid battery and load values. The number of batteries must be a whole number from 1 to 64, and efficiency must be greater than 0 and at most 100.',
+          ),
+        ),
       );
       return;
     }
 
-    final totalCapacity = _connection == 'Parallel Batteries'
-        ? capacity * count
-        : capacity;
-    final totalVoltage = _connection == 'Series Batteries'
-        ? voltage * count
-        : voltage;
-    final hours = totalCapacity * totalVoltage * efficiency / load;
+    final estimate = estimateBatteryBackup(
+      batteryCount: count?.toInt() ?? 1,
+      batteryCapacityAh: capacity,
+      batteryVoltage: voltage,
+      efficiency: efficiency,
+      loadWatts: load,
+      wiring: wiring,
+    );
+    if (!estimate.hours.isFinite ||
+        !estimate.totalCapacityAh.isFinite ||
+        !estimate.totalVoltage.isFinite) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('These values are too large. Please reduce them.'),
+        ),
+      );
+      return;
+    }
 
     showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Battery life estimate'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ResultStat(
-              label: 'Backup time',
-              value: '${hours.toStringAsFixed(2)} hours',
-              icon: Icons.battery_charging_full_rounded,
-            ),
-            const SizedBox(height: 10),
-            Text(
-              '${totalCapacity.toStringAsFixed(0)} Ah at ${totalVoltage.toStringAsFixed(0)} V',
-              style: const TextStyle(
-                color: AppColors.muted,
-                fontWeight: FontWeight.w600,
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ResultStat(
+                label: 'Backup time',
+                value: '${estimate.hours.toStringAsFixed(2)} hours',
+                icon: Icons.battery_charging_full_rounded,
               ),
-            ),
-          ],
+              const SizedBox(height: 10),
+              Text(
+                '${estimate.totalCapacityAh.toStringAsFixed(0)} Ah at '
+                '${estimate.totalVoltage.toStringAsFixed(0)} V',
+                style: const TextStyle(
+                  color: AppColors.muted,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
         ),
         actions: [
           TextButton(
@@ -101,8 +139,7 @@ class _BatteryLifeScreenState extends State<BatteryLifeScreen> {
                 const CalculatorIntro(
                   eyebrow: 'Battery backup',
                   title: 'How long will it run?',
-                  description:
-                      'Enter the bank capacity, the load it carries and the discharge efficiency.',
+                  description: 'Enter the bank capacity, the load it carries and the discharge efficiency.',
                 ),
                 const SizedBox(height: 14),
                 SoftCard(
@@ -111,22 +148,27 @@ class _BatteryLifeScreenState extends State<BatteryLifeScreen> {
                     children: [
                       DropdownButtonFormField<String>(
                         initialValue: _connection,
+                        isExpanded: true,
                         decoration: const InputDecoration(
                           labelText: 'Battery connection',
                         ),
                         items:
                             const [
-                              'Single Battery',
-                              'Series Batteries',
-                              'Parallel Batteries',
-                            ]
-                            .map(
-                              (value) => DropdownMenuItem(
-                                value: value,
-                                child: Text(value),
-                              ),
-                            )
-                            .toList(),
+                                  'Single Battery',
+                                  'Series Batteries',
+                                  'Parallel Batteries',
+                                ]
+                                .map(
+                                  (value) => DropdownMenuItem(
+                                    value: value,
+                                    child: Text(
+                                      value,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                )
+                                .toList(),
                         onChanged: (value) {
                           if (value != null) {
                             setState(() => _connection = value);
@@ -137,6 +179,11 @@ class _BatteryLifeScreenState extends State<BatteryLifeScreen> {
                       _Field(
                         controller: _batteries,
                         label: 'Number of batteries',
+                        enabled: _connection != 'Single Battery',
+                        helperText: _connection == 'Single Battery'
+                            ? 'Ignored for a single battery'
+                            : null,
+                        wholeNumber: true,
                       ),
                       _Field(
                         controller: _capacity,
@@ -169,10 +216,19 @@ class _BatteryLifeScreenState extends State<BatteryLifeScreen> {
 }
 
 class _Field extends StatelessWidget {
-  const _Field({required this.controller, required this.label});
+  const _Field({
+    required this.controller,
+    required this.label,
+    this.enabled = true,
+    this.helperText,
+    this.wholeNumber = false,
+  });
 
   final TextEditingController controller;
   final String label;
+  final bool enabled;
+  final String? helperText;
+  final bool wholeNumber;
 
   @override
   Widget build(BuildContext context) {
@@ -180,8 +236,11 @@ class _Field extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 12),
       child: TextField(
         controller: controller,
-        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-        decoration: InputDecoration(labelText: label),
+        enabled: enabled,
+        keyboardType: wholeNumber
+            ? TextInputType.number
+            : const TextInputType.numberWithOptions(decimal: true),
+        decoration: InputDecoration(labelText: label, helperText: helperText),
       ),
     );
   }

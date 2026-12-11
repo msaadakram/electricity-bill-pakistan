@@ -82,7 +82,9 @@ class ResultStat extends StatelessWidget {
                   Text(
                     label,
                     style: const TextStyle(
-                      color: AppColors.deepForest,
+                      // Forest on the primary accent is 5.1:1; deepForest
+                      // was only 3.1:1 for this small label.
+                      color: AppColors.forest,
                       fontSize: 11.5,
                       fontWeight: FontWeight.w700,
                     ),

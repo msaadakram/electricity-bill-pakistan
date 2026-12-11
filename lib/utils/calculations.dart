@@ -55,6 +55,61 @@ class SolarPlantEstimate {
 
 double _positive(double value) => math.max(0, value);
 
+/// Number of solar panels needed to carry [totalWatts] with panels rated at
+/// [panelWatt]. Rounds up, so an exact multiple does not add a spare panel.
+int solarPanelsNeeded({required double totalWatts, required double panelWatt}) {
+  if (totalWatts <= 0 ||
+      panelWatt <= 0 ||
+      !totalWatts.isFinite ||
+      !panelWatt.isFinite) {
+    return 0;
+  }
+  final panels = totalWatts / panelWatt;
+  return panels.isFinite ? panels.ceil() : 0;
+}
+
+enum BatteryWiring { single, series, parallel }
+
+class BatteryBackupEstimate {
+  const BatteryBackupEstimate({
+    required this.hours,
+    required this.totalCapacityAh,
+    required this.totalVoltage,
+  });
+
+  final double hours;
+  final double totalCapacityAh;
+  final double totalVoltage;
+}
+
+/// Battery bank backup time for the given wiring.
+///
+/// Series wiring multiplies voltage and keeps capacity, parallel wiring
+/// multiplies capacity and keeps voltage, and a single battery ignores the
+/// count.
+BatteryBackupEstimate estimateBatteryBackup({
+  required int batteryCount,
+  required double batteryCapacityAh,
+  required double batteryVoltage,
+  required double efficiency,
+  required double loadWatts,
+  required BatteryWiring wiring,
+}) {
+  final count = wiring == BatteryWiring.single ? 1 : math.max(1, batteryCount);
+  final totalCapacity = wiring == BatteryWiring.parallel
+      ? batteryCapacityAh * count
+      : batteryCapacityAh;
+  final totalVoltage = wiring == BatteryWiring.series
+      ? batteryVoltage * count
+      : batteryVoltage;
+  final energyWh = totalCapacity * totalVoltage * efficiency;
+  return BatteryBackupEstimate(
+    hours: loadWatts <= 0 ? 0 : energyWh / loadWatts,
+    totalCapacityAh: totalCapacity,
+    totalVoltage: totalVoltage,
+  );
+}
+
 ElectricityEstimate estimateElectricityBill(
   Iterable<ApplianceUsage> appliances,
   double unitPrice,
@@ -126,17 +181,24 @@ SolarPlantEstimate estimateSolarPlant({
 }) {
   final safeBatteries = math.max(1.0, numberOfBatteries);
   final storedEnergyWh = batteryCapacityAh * batteryVoltage * safeBatteries;
-  final usableEnergyWh = storedEnergyWh * efficiency.clamp(0.1, 1.0);
+  // The calculator accepts any efficiency above 0%, so the helper must not
+  // silently raise small values to a 10% floor. NaN is treated as zero and an
+  // efficiency above 100% is capped at 100%.
+  final safeEfficiency = efficiency.isNaN ? 0.0 : efficiency.clamp(0.0, 1.0);
+  final usableEnergyWh = storedEnergyWh * safeEfficiency;
   final backupHours = loadWatts <= 0 ? 0.0 : usableEnergyWh / loadWatts;
   final dailyEnergyKwh = loadWatts * sunHours / 1000;
-  final panelCount = dailyEnergyKwh <= 0
-      ? 0
-      : (dailyEnergyKwh * 1000 / math.max(1, panelWatt)).ceil();
+  final validPanelWatt = panelWatt > 0 && panelWatt.isFinite;
+  final rawPanelCount =
+      dailyEnergyKwh <= 0 || !dailyEnergyKwh.isFinite || !validPanelWatt
+      ? 0.0
+      : dailyEnergyKwh * 1000 / panelWatt;
+  final panelCount = rawPanelCount.isFinite ? rawPanelCount.ceil() : 0;
 
   return SolarPlantEstimate(
     inverterKw: loadWatts / 1000 * 1.25,
     backupHours: backupHours,
     panelCount: panelCount,
-    panelKw: panelCount * panelWatt / 1000,
+    panelKw: validPanelWatt ? panelCount * panelWatt / 1000 : 0,
   );
 }

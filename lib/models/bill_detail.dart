@@ -19,11 +19,18 @@ class BillDetail {
   });
 
   factory BillDetail.fromBillInfo(Map<String, dynamic> billInfo) {
-    final details = _parseConsumerDetails(
-      billInfo['ConsumerName'] is String
-          ? billInfo['ConsumerName'] as String
-          : '',
-    );
+    final rawConsumerName = billInfo['ConsumerName'] is String
+        ? billInfo['ConsumerName'] as String
+        : '';
+    final details = _parseConsumerDetails(rawConsumerName);
+    // Some responses put the consumer's name directly in ConsumerName instead
+    // of the label|value list. Only use it directly when it is not a details
+    // string, otherwise a list without a Consumer Name entry would be shown
+    // verbatim as the name.
+    final plainConsumerName =
+        rawConsumerName.contains('|') || rawConsumerName.contains(';')
+        ? ''
+        : rawConsumerName.trim();
 
     String firstAvailable(String key, List<String> fallbacks, String orElse) {
       final fromDetails = details[key];
@@ -44,7 +51,11 @@ class BillDetail {
 
     return BillDetail(
       company: firstAvailable('Company', ['CompanyName'], _notAvailable),
-      consumerName: firstAvailable('Consumer Name', const [], _notAvailable),
+      consumerName: firstAvailable(
+        'Consumer Name',
+        plainConsumerName.isEmpty ? const [] : const ['ConsumerName'],
+        _notAvailable,
+      ),
       consumerNumber: firstAvailable('Consumer No', [
         'ConsumerNo',
       ], _notAvailable),

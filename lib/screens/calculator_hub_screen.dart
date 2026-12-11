@@ -76,7 +76,9 @@ class CalculatorHubScreen extends StatelessWidget {
             child: DisplayHeading(
               lines: [
                 DisplayLine('SIZE IT.', color: AppColors.ink),
-                DisplayLine('POWER IT.', color: AppColors.primary),
+                // primaryText instead of primary: 5.6:1 on the background
+                // instead of primary's 2.2:1.
+                DisplayLine('POWER IT.', color: AppColors.primaryText),
               ],
               size: 34,
             ),
@@ -134,9 +136,8 @@ class _CalculatorCard extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: () {
-          Navigator.of(context).push(
-            AppPageRoute<void>(builder: (context) => entry.screen),
-          );
+          Navigator.of(context)
+              .push(AppPageRoute<void>(builder: (context) => entry.screen));
         },
         child: Padding(
           padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
@@ -152,10 +153,8 @@ class _CalculatorCard extends StatelessWidget {
                 ),
                 child: Image.asset(
                   entry.asset,
-                  errorBuilder: (context, error, stackTrace) => Icon(
-                    entry.icon,
-                    color: AppColors.forest,
-                  ),
+                  errorBuilder: (context, error, stackTrace) =>
+                      Icon(entry.icon, color: AppColors.forest),
                 ),
               ),
               const SizedBox(width: 14),

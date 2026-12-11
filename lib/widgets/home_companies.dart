@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../models/company.dart';
@@ -80,27 +82,49 @@ class _HomeCompanySectionState extends State<HomeCompanySection> {
           if (filtered.isEmpty)
             _EmptyProviders(query: _query)
           else
-            GridView.builder(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              itemCount: filtered.length,
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 2,
-                mainAxisSpacing: 12,
-                crossAxisSpacing: 12,
-                childAspectRatio: 0.86,
-              ),
-              itemBuilder: (context, index) {
-                final company = filtered[index];
-                final staggerIndex = index > 8 ? 8 : index;
-                return FadeSlideIn(
-                  delay: Duration(milliseconds: 45 * staggerIndex),
-                  child: PressableScale(
-                    child: _CompanyCard(
-                      company: company,
-                      onTap: () => widget.onCompanyTap(company),
-                    ),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final columns = constraints.maxWidth >= 640 ? 3 : 2;
+                final cellWidth =
+                    (constraints.maxWidth - 12 * (columns - 1)) / columns;
+                final scaler = MediaQuery.textScalerOf(context);
+                // Reserve room for the (up to) two-line name, a two-line area
+                // and the VIEW row once system text grows. At normal sizes
+                // the original card proportions still win, so the layout is
+                // unchanged.
+                final minimumHeight =
+                    26 +
+                    10 +
+                    scaler.scale(15) * 1.5 * 2 +
+                    3 +
+                    scaler.scale(11.5) * 1.3 * 2 +
+                    10 +
+                    math.max(24, scaler.scale(10) * 1.2) +
+                    18;
+                final cellHeight = math.max(cellWidth / 0.82, minimumHeight);
+                return GridView.builder(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  itemCount: filtered.length,
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: columns,
+                    mainAxisSpacing: 12,
+                    crossAxisSpacing: 12,
+                    mainAxisExtent: cellHeight,
                   ),
+                  itemBuilder: (context, index) {
+                    final company = filtered[index];
+                    final staggerIndex = index > 8 ? 8 : index;
+                    return FadeSlideIn(
+                      delay: Duration(milliseconds: 45 * staggerIndex),
+                      child: PressableScale(
+                        child: _CompanyCard(
+                          company: company,
+                          onTap: () => widget.onCompanyTap(company),
+                        ),
+                      ),
+                    );
+                  },
                 );
               },
             ),
@@ -126,28 +150,36 @@ class _ProviderCount extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(
-            Icons.hub_outlined,
-            size: 13,
-            color: AppColors.primary,
-          ),
+          const Icon(Icons.hub_outlined, size: 13, color: AppColors.primary),
           const SizedBox(width: 6),
-          TweenAnimationBuilder<double>(
-            tween: Tween<double>(begin: 0, end: count.toDouble()),
-            duration: AppMotion.medium,
-            curve: AppMotion.emphasized,
-            builder: (context, animated, child) {
-              return Text(
-                '${animated.round()} PROVIDERS',
-                style: TextStyle(
-                  fontFamily: AppTheme.bodyFont,
-                  fontSize: 10,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 0.9,
-                  color: Colors.white,
-                ),
-              );
-            },
+          Flexible(
+            child: TweenAnimationBuilder<double>(
+              tween: Tween<double>(begin: 0, end: count.toDouble()),
+              duration: AppMotion.medium,
+              curve: AppMotion.emphasized,
+              builder: (context, animated, child) {
+                // Reduced motion: show the final count instead of counting.
+                final shown = MediaQuery.disableAnimationsOf(context)
+                    ? count
+                    : animated.round();
+                return FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    '$shown PROVIDERS',
+                    maxLines: 1,
+                    softWrap: false,
+                    style: TextStyle(
+                      fontFamily: AppTheme.bodyFont,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.9,
+                      color: Colors.white,
+                    ),
+                  ),
+                );
+              },
+            ),
           ),
         ],
       ),
@@ -156,10 +188,7 @@ class _ProviderCount extends StatelessWidget {
 }
 
 class _RegionToggle extends StatelessWidget {
-  const _RegionToggle({
-    required this.outsidePakistan,
-    required this.onChanged,
-  });
+  const _RegionToggle({required this.outsidePakistan, required this.onChanged});
 
   final bool outsidePakistan;
   final ValueChanged<bool> onChanged;
@@ -177,7 +206,9 @@ class _RegionToggle extends StatelessWidget {
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(AppRadius.card),
             border: Border.all(
-              color: outsidePakistan ? AppColors.primary : AppColors.mint,
+              // Muted (5.6:1 on the section background) replaces mint
+              // (1.4:1), which left the unselected toggle outline invisible.
+              color: outsidePakistan ? AppColors.primary : AppColors.muted,
               width: 1.6,
             ),
           ),
@@ -195,7 +226,9 @@ class _RegionToggle extends StatelessWidget {
                       ? Icons.public_rounded
                       : Icons.location_on_outlined,
                   size: 21,
-                  color: outsidePakistan ? AppColors.primary : AppColors.deepForest,
+                  color: outsidePakistan
+                      ? AppColors.primary
+                      : AppColors.deepForest,
                 ),
               ),
               const SizedBox(width: 12),
@@ -210,9 +243,12 @@ class _RegionToggle extends StatelessWidget {
                     ),
                     const SizedBox(height: 3),
                     Text(
+                      // Local companies are replaced (not merged) while this
+                      // is on, so say so plainly instead of implying the
+                      // overseas providers are simply added to the list.
                       outsidePakistan
-                          ? 'Overseas providers are added to the list.'
-                          : 'Adds overseas providers to the list.',
+                          ? 'Showing overseas providers instead.'
+                          : 'Show overseas providers instead.',
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
                   ],
@@ -267,7 +303,10 @@ class _ProviderSearch extends StatelessWidget {
                   size: 18,
                 ),
               ),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 14,
+        ),
       ),
     );
   }
@@ -286,7 +325,7 @@ class _EmptyProviders extends StatelessWidget {
       decoration: BoxDecoration(
         color: AppColors.surface,
         borderRadius: BorderRadius.circular(AppRadius.card),
-        border: Border.all(color: AppColors.mint),
+        border: Border.all(color: AppColors.muted),
       ),
       child: Column(
         children: [
@@ -337,7 +376,9 @@ class _CompanyCard extends StatelessWidget {
         child: Container(
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(AppRadius.card),
-            border: Border.all(color: AppColors.mint),
+            // Muted instead of mint (1.4:1 on the section background) so the
+            // white card boundary stays perceivable against the pale page.
+            border: Border.all(color: AppColors.muted),
           ),
           padding: const EdgeInsets.fromLTRB(12, 14, 12, 12),
           child: Column(
@@ -345,20 +386,26 @@ class _CompanyCard extends StatelessWidget {
             children: [
               Expanded(
                 child: Center(
-                  child: Container(
-                    padding: const EdgeInsets.all(5),
-                    decoration: const BoxDecoration(
-                      color: AppColors.paleAlt,
-                      shape: BoxShape.circle,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Container(
+                      padding: const EdgeInsets.all(5),
+                      decoration: const BoxDecoration(
+                        color: AppColors.paleAlt,
+                        shape: BoxShape.circle,
+                      ),
+                      child: CompanyLogo(company: company, size: 66),
                     ),
-                    child: CompanyLogo(company: company, size: 66),
                   ),
                 ),
               ),
               const SizedBox(height: 10),
               Text(
                 company.name,
-                maxLines: 1,
+                // Two lines so long overseas names (e.g. "Special
+                // Communication Organization", "K-Electric New Connection")
+                // stay readable instead of truncating after a few words.
+                maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
                   color: AppColors.ink,
@@ -383,14 +430,20 @@ class _CompanyCard extends StatelessWidget {
               Row(
                 children: [
                   Expanded(
-                    child: Text(
-                      'VIEW BILL',
-                      style: TextStyle(
-                        fontFamily: AppTheme.bodyFont,
-                        fontSize: 10,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 1.1,
-                        color: AppColors.deepForest,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        'VIEW BILL',
+                        maxLines: 1,
+                        softWrap: false,
+                        style: TextStyle(
+                          fontFamily: AppTheme.bodyFont,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 1.1,
+                          color: AppColors.deepForest,
+                        ),
                       ),
                     ),
                   ),

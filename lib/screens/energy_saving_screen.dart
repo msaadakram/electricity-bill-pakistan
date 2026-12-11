@@ -64,7 +64,8 @@ class EnergySavingScreen extends StatelessWidget {
             child: DisplayHeading(
               lines: [
                 DisplayLine('CUT THE', color: AppColors.ink),
-                DisplayLine('WASTE.', color: AppColors.primary),
+                // primaryText instead of primary (2.2:1 on background).
+                DisplayLine('WASTE.', color: AppColors.primaryText),
               ],
               size: 34,
             ),
@@ -131,10 +132,7 @@ class _TipCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  tip.$1,
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
+                Text(tip.$1, style: Theme.of(context).textTheme.titleMedium),
                 const SizedBox(height: 4),
                 Text(tip.$2, style: Theme.of(context).textTheme.bodySmall),
               ],

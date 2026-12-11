@@ -122,8 +122,16 @@ class BillApiService implements BillFetcher {
       return const BillInquiryFailure(_failedToLoadMessage);
     }
 
-    final responseCode = decoded['ResponseCode'];
-    if (responseCode is! String || responseCode.isEmpty) {
+    // The service normally returns the code as a string, but some deployments
+    // answer with a JSON number. Accept both so a successful bill is not
+    // reported as malformed.
+    final rawResponseCode = decoded['ResponseCode'];
+    final responseCode = switch (rawResponseCode) {
+      String value => value.trim(),
+      num value => value == 0 ? '0' : value.toString(),
+      _ => '',
+    };
+    if (responseCode.isEmpty) {
       return const BillInquiryFailure(_failedToLoadMessage);
     }
     if (responseCode != '0') {

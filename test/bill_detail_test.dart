@@ -71,6 +71,22 @@ void main() {
       expect(bill.totalPayable, '4550');
     });
 
+    test('uses a plain top level consumer name', () {
+      final bill = BillDetail.fromBillInfo(
+        _billInfo(consumerName: 'Aisha Khan'),
+      );
+
+      expect(bill.consumerName, 'Aisha Khan');
+    });
+
+    test('does not show a details string that has no consumer name', () {
+      final bill = BillDetail.fromBillInfo(
+        _billInfo(consumerName: 'Company|LESCO;Bill Status|UNPAID'),
+      );
+
+      expect(bill.consumerName, 'N/A');
+    });
+
     test('ignores malformed consumer detail fragments', () {
       final bill = BillDetail.fromBillInfo(
         _billInfo(consumerName: 'nodigit;Consumer Name|Ali|extra'),

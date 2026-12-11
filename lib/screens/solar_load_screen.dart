@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../ui/app_theme.dart';
 import '../ui/design.dart';
+import '../utils/calculations.dart';
+import '../utils/parse.dart';
 import '../widgets/calculator_parts.dart';
 
 class SolarLoadScreen extends StatefulWidget {
@@ -74,8 +76,19 @@ class _SolarLoadScreenState extends State<SolarLoadScreen> {
     super.dispose();
   }
 
-  int _count(String key) =>
-      int.tryParse(_counts[key]?.text.trim() ?? '0')?.clamp(0, 10000) ?? 0;
+  /// Returns the entered count, 0 for a blank field, or null when the entry is
+  /// not a whole number between 0 and 10,000.
+  int? _count(String key) {
+    final raw = _counts[key]?.text.trim() ?? '';
+    if (raw.isEmpty) {
+      return 0;
+    }
+    final value = parseFiniteInt(raw);
+    if (value == null || value < 0 || value > 10000) {
+      return null;
+    }
+    return value;
+  }
 
   double _splitAcWatts() {
     const values = [1800.0, 2400.0, 3000.0, 7500.0, 8000.0];
@@ -88,52 +101,71 @@ class _SolarLoadScreenState extends State<SolarLoadScreen> {
   }
 
   void _calculate() {
-    var totalWatts = 0.0;
-    totalWatts += _count('inverteracs') * _inverterAcWatts();
-    totalWatts += _count('splitacs') * _splitAcWatts();
-    totalWatts += _count('irons') * 1000;
-    totalWatts += _count('waterpump') * 700;
-    totalWatts += _count('washingmachine') * 800;
-    totalWatts += _count('tubelights') * 40;
-    totalWatts += _count('engrysaver') * 25;
-    totalWatts += _count('ledbulb') * 7;
-    totalWatts += _count('freezers') * 350;
-    totalWatts += _count('refrigerators') * 350;
-    totalWatts += _count('computers') * 250;
-    totalWatts += _count('ledtv') * 50;
-    totalWatts += _count('tv') * 250;
-    totalWatts += _count('fan') * 100;
+    final counts = <String, int>{};
+    for (final item in _items) {
+      final count = _count(item.$2);
+      if (count == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Enter a whole count between 0 and 10,000 for "${item.$1}".',
+            ),
+          ),
+        );
+        return;
+      }
+      counts[item.$2] = count;
+    }
 
-    final panelCount = totalWatts == 0
-        ? 0
-        : (totalWatts / _panelWatts).floor() + 1;
+    var totalWatts = 0.0;
+    totalWatts += counts['inverteracs']! * _inverterAcWatts();
+    totalWatts += counts['splitacs']! * _splitAcWatts();
+    totalWatts += counts['irons']! * 1000;
+    totalWatts += counts['waterpump']! * 700;
+    totalWatts += counts['washingmachine']! * 800;
+    totalWatts += counts['tubelights']! * 40;
+    totalWatts += counts['engrysaver']! * 25;
+    totalWatts += counts['ledbulb']! * 7;
+    totalWatts += counts['freezers']! * 350;
+    totalWatts += counts['refrigerators']! * 350;
+    totalWatts += counts['computers']! * 250;
+    totalWatts += counts['ledtv']! * 50;
+    totalWatts += counts['tv']! * 250;
+    totalWatts += counts['fan']! * 100;
+
+    final panelCount = solarPanelsNeeded(
+      totalWatts: totalWatts,
+      panelWatt: _panelWatts,
+    );
     showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Solar load estimate'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ResultStat(
-              label: 'Total load',
-              value: '${totalWatts.toStringAsFixed(0)} W',
-              icon: Icons.bolt_rounded,
-            ),
-            const SizedBox(height: 10),
-            ResultStat(
-              label: 'Solar panels needed',
-              value: '$panelCount panels',
-              icon: Icons.solar_power_outlined,
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Panel capacity: ${_panelWatts.toStringAsFixed(0)} W each',
-              style: const TextStyle(
-                color: AppColors.muted,
-                fontWeight: FontWeight.w600,
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ResultStat(
+                label: 'Total load',
+                value: '${totalWatts.toStringAsFixed(0)} W',
+                icon: Icons.bolt_rounded,
               ),
-            ),
-          ],
+              const SizedBox(height: 10),
+              ResultStat(
+                label: 'Solar panels needed',
+                value: '$panelCount panels',
+                icon: Icons.solar_power_outlined,
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Panel capacity: ${_panelWatts.toStringAsFixed(0)} W each',
+                style: const TextStyle(
+                  color: AppColors.muted,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
         ),
         actions: [
           TextButton(
@@ -159,8 +191,7 @@ class _SolarLoadScreenState extends State<SolarLoadScreen> {
                 const CalculatorIntro(
                   eyebrow: 'Solar load',
                   title: 'Count what you run',
-                  description:
-                      'Add the number of each appliance, then read the panel count.',
+                  description: 'Add the number of each appliance, then read the panel count.',
                 ),
                 const SizedBox(height: 14),
                 SoftCard(
@@ -169,6 +200,7 @@ class _SolarLoadScreenState extends State<SolarLoadScreen> {
                     children: [
                       DropdownButtonFormField<double>(
                         initialValue: _splitAcTons,
+                        isExpanded: true,
                         decoration: const InputDecoration(
                           labelText: 'Split AC capacity',
                         ),
@@ -189,6 +221,7 @@ class _SolarLoadScreenState extends State<SolarLoadScreen> {
                       const SizedBox(height: 12),
                       DropdownButtonFormField<double>(
                         initialValue: _inverterAcTons,
+                        isExpanded: true,
                         decoration: const InputDecoration(
                           labelText: 'Inverter AC capacity',
                         ),
@@ -209,6 +242,7 @@ class _SolarLoadScreenState extends State<SolarLoadScreen> {
                       const SizedBox(height: 12),
                       DropdownButtonFormField<double>(
                         initialValue: _panelWatts,
+                        isExpanded: true,
                         decoration: const InputDecoration(
                           labelText: 'Solar panel capacity',
                         ),

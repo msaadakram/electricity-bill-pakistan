@@ -13,9 +13,13 @@ class BillHistoryService {
     }
 
     try {
-      final values = jsonDecode(raw) as List<dynamic>;
-      return values.whereType<String>().toList(growable: false);
-    } on FormatException {
+      final decoded = jsonDecode(raw);
+      if (decoded is! List<dynamic>) {
+        return const [];
+      }
+      return decoded.whereType<String>().toList(growable: false);
+    } on Object {
+      // Corrupt or migrated history must never break the reference flow.
       return const [];
     }
   }

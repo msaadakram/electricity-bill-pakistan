@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../ui/app_theme.dart';
 import '../ui/design.dart';
 import '../utils/calculations.dart';
+import '../utils/parse.dart';
 import '../widgets/calculator_parts.dart';
 
 class WaterPumpScreen extends StatefulWidget {
@@ -25,9 +26,9 @@ class _WaterPumpScreenState extends State<WaterPumpScreen> {
   }
 
   void _calculate() {
-    final flow = double.tryParse(_flow.text) ?? 0;
-    final head = double.tryParse(_head.text) ?? 0;
-    if (flow <= 0 || head <= 0) {
+    final flow = parseFiniteDouble(_flow.text);
+    final head = parseFiniteDouble(_head.text);
+    if (flow == null || head == null || flow <= 0 || head <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Enter a valid flow rate and head height.'),
@@ -40,6 +41,14 @@ class _WaterPumpScreenState extends State<WaterPumpScreen> {
       headFeet: head,
       outputUnit: _unit,
     );
+    if (!power.isFinite) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('These values are too large. Please reduce them.'),
+        ),
+      );
+      return;
+    }
     final unitText = switch (_unit) {
       PumpPowerUnit.horsepower => 'hp',
       PumpPowerUnit.watts => 'W',
@@ -49,10 +58,12 @@ class _WaterPumpScreenState extends State<WaterPumpScreen> {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Water pump power'),
-        content: ResultStat(
-          label: 'Required output',
-          value: '${power.toStringAsFixed(3)} $unitText',
-          icon: Icons.water_drop_outlined,
+        content: SingleChildScrollView(
+          child: ResultStat(
+            label: 'Required output',
+            value: '${power.toStringAsFixed(3)} $unitText',
+            icon: Icons.water_drop_outlined,
+          ),
         ),
         actions: [
           TextButton(
@@ -78,8 +89,7 @@ class _WaterPumpScreenState extends State<WaterPumpScreen> {
                 const CalculatorIntro(
                   eyebrow: 'Water pump',
                   title: 'How much power is needed?',
-                  description:
-                      'Enter the flow rate you need and the height the pump must lift.',
+                  description: 'Enter the flow rate you need and the height the pump must lift.',
                 ),
                 const SizedBox(height: 14),
                 SoftCard(
@@ -108,21 +118,34 @@ class _WaterPumpScreenState extends State<WaterPumpScreen> {
                       const SizedBox(height: 12),
                       DropdownButtonFormField<PumpPowerUnit>(
                         initialValue: _unit,
+                        isExpanded: true,
                         decoration: const InputDecoration(
                           labelText: 'Result unit',
                         ),
                         items: const [
                           DropdownMenuItem(
                             value: PumpPowerUnit.horsepower,
-                            child: Text('Horsepower (hp)'),
+                            child: Text(
+                              'Horsepower (hp)',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
                           DropdownMenuItem(
                             value: PumpPowerUnit.watts,
-                            child: Text('Watts (W)'),
+                            child: Text(
+                              'Watts (W)',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
                           DropdownMenuItem(
                             value: PumpPowerUnit.kilowatts,
-                            child: Text('Kilowatts (kW)'),
+                            child: Text(
+                              'Kilowatts (kW)',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
                         ],
                         onChanged: (value) {

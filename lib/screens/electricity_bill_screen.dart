@@ -5,6 +5,7 @@ import '../ui/app_theme.dart';
 import '../ui/design.dart';
 import '../ui/motion.dart';
 import '../utils/calculations.dart';
+import '../utils/parse.dart';
 import '../widgets/appliance_picker.dart';
 import '../widgets/calculator_parts.dart';
 
@@ -31,9 +32,16 @@ class _ElectricityBillScreenState extends State<ElectricityBillScreen> {
       definition: definition,
       initialValue: _appliances[definition.name],
     );
-    if (result != null) {
-      setState(() => _appliances[definition.name] = result);
+    if (result == null || !mounted) {
+      return;
     }
+    setState(() {
+      if (result.removed) {
+        _appliances.remove(definition.name);
+      } else {
+        _appliances[definition.name] = result.usage!;
+      }
+    });
   }
 
   void _calculate() {
@@ -43,7 +51,7 @@ class _ElectricityBillScreenState extends State<ElectricityBillScreen> {
       );
       return;
     }
-    final price = double.tryParse(_unitPriceController.text.trim());
+    final price = parseFiniteDouble(_unitPriceController.text);
     if (price == null || price < 0) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Enter a valid unit price.')),
@@ -52,6 +60,24 @@ class _ElectricityBillScreenState extends State<ElectricityBillScreen> {
     }
 
     final estimate = estimateElectricityBill(_appliances.values, price);
+    final results = [
+      estimate.dailyKwh,
+      estimate.weeklyKwh,
+      estimate.monthlyKwh,
+      estimate.yearlyKwh,
+      estimate.dailyCost,
+      estimate.weeklyCost,
+      estimate.monthlyCost,
+      estimate.yearlyCost,
+    ];
+    if (results.any((value) => !value.isFinite)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('These values are too large. Please reduce them.'),
+        ),
+      );
+      return;
+    }
     showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
@@ -118,54 +144,80 @@ class _ElectricityBillScreenState extends State<ElectricityBillScreen> {
                 const CalculatorIntro(
                   eyebrow: 'Consumption',
                   title: 'What does your home use?',
-                  description:
-                      'Add the appliances you own, then set the tariff you pay per unit.',
+                  description: 'Add the appliances you own, then set the tariff you pay per unit.',
                 ),
                 const SizedBox(height: 14),
                 SoftCard(
                   padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 44,
-                        height: 44,
-                        decoration: const BoxDecoration(
-                          color: AppColors.pale,
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(
-                          Icons.currency_rupee_rounded,
-                          color: AppColors.forest,
-                          size: 22,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          'Price per unit (PKR/kWh)',
-                          style: Theme.of(context).textTheme.titleSmall,
-                        ),
-                      ),
-                      SizedBox(
-                        width: 108,
-                        child: TextField(
-                          key: const Key('unit-price-field'),
-                          controller: _unitPriceController,
-                          keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true,
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      // Below ~260dp of card width (fold covers, split
+                      // screen) the fixed 108dp field squeezed the label
+                      // into a few pixels. Stack the field under the label
+                      // there; roomier widths keep the single row.
+                      final narrow = constraints.maxWidth < 260;
+                      final heading = Row(
+                        children: [
+                          Container(
+                            width: 44,
+                            height: 44,
+                            decoration: const BoxDecoration(
+                              color: AppColors.pale,
+                              shape: BoxShape.circle,
+                            ),
+                            child: const Icon(
+                              Icons.currency_rupee_rounded,
+                              color: AppColors.forest,
+                              size: 22,
+                            ),
                           ),
-                          textAlign: TextAlign.end,
-                          decoration: const InputDecoration(
-                            labelText: 'Price',
-                            isDense: true,
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              'Price per unit (PKR/kWh)',
+                              style: Theme.of(context).textTheme.titleSmall,
+                            ),
                           ),
+                        ],
+                      );
+                      final field = TextField(
+                        key: const Key('unit-price-field'),
+                        controller: _unitPriceController,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
                         ),
-                      ),
-                    ],
+                        textAlign: narrow ? TextAlign.start : TextAlign.end,
+                        decoration: const InputDecoration(
+                          labelText: 'Price',
+                          isDense: true,
+                        ),
+                      );
+                      if (narrow) {
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            heading,
+                            const SizedBox(height: 12),
+                            field,
+                          ],
+                        );
+                      }
+                      return Row(
+                        children: [
+                          Expanded(child: heading),
+                          const SizedBox(width: 12),
+                          SizedBox(width: 108, child: field),
+                        ],
+                      );
+                    },
                   ),
                 ),
                 const SizedBox(height: 14),
-                for (var index = 0; index < applianceDefinitions.length; index++)
+                for (
+                  var index = 0;
+                  index < applianceDefinitions.length;
+                  index++
+                )
                   FadeSlideIn(
                     delay: Duration(milliseconds: 40 * (index > 8 ? 8 : index)),
                     child: Padding(
@@ -173,7 +225,8 @@ class _ElectricityBillScreenState extends State<ElectricityBillScreen> {
                       child: _ApplianceTile(
                         definition: applianceDefinitions[index],
                         usage: _appliances[applianceDefinitions[index].name],
-                        onTap: () => _editAppliance(applianceDefinitions[index]),
+                        onTap: () =>
+                            _editAppliance(applianceDefinitions[index]),
                       ),
                     ),
                   ),
@@ -222,11 +275,7 @@ class _ApplianceTile extends StatelessWidget {
                   color: added ? AppColors.primary : AppColors.pale,
                   borderRadius: BorderRadius.circular(13),
                 ),
-                child: Icon(
-                  definition.icon,
-                  size: 20,
-                  color: AppColors.forest,
-                ),
+                child: Icon(definition.icon, size: 20, color: AppColors.forest),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -241,7 +290,9 @@ class _ApplianceTile extends StatelessWidget {
                     Text(
                       usage == null
                           ? 'Tap to add wattage, quantity and usage'
-                          : '${usage!.watts.toStringAsFixed(0)} W × ${usage!.quantity.toStringAsFixed(0)} × ${usage!.hoursPerDay.toStringAsFixed(1)} h/day',
+                          : '${formatNumber(usage!.watts)} W × '
+                                '${formatNumber(usage!.quantity)} × '
+                                '${formatNumber(usage!.hoursPerDay)} h/day',
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
                   ],
@@ -252,6 +303,9 @@ class _ApplianceTile extends StatelessWidget {
                 icon: added ? Icons.edit_outlined : Icons.add_rounded,
                 onTap: onTap,
                 size: 34,
+                semanticLabel: added
+                    ? 'Edit ${definition.name}'
+                    : 'Add ${definition.name}',
               ),
             ],
           ),
@@ -270,34 +324,74 @@ class _EstimateRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // No LayoutBuilder here: this row lives inside an AlertDialog, whose
+    // short-height layout measures content intrinsics, and LayoutBuilder
+    // throws under intrinsic measurement. The dialog content width is the
+    // screen width minus dialog insets/padding (~128dp), so the old
+    // "<300dp content" threshold is a <428dp screen width.
+    final narrow = MediaQuery.sizeOf(context).width < 428;
+    final labelText = Text(
+      label,
+      style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.ink),
+    );
+    final unitsText = Text('${units.toStringAsFixed(2)} kWh');
+    final costText = Text(
+      'PKR ${cost.toStringAsFixed(2)}',
+      textAlign: TextAlign.end,
+      style: const TextStyle(
+        color: AppColors.forest,
+        fontWeight: FontWeight.w800,
+      ),
+    );
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              label,
-              style: const TextStyle(
-                fontWeight: FontWeight.w700,
-                color: AppColors.ink,
-              ),
+      child: narrow
+          ? Column(
+              // Phone dialogs are too narrow for three columns once the user
+              // raises the system text size, so stack the values under the
+              // label and let the cost scale down rather than overflow.
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                labelText,
+                const SizedBox(height: 2),
+                Row(
+                  children: [
+                    Expanded(child: unitsText),
+                    const SizedBox(width: 10),
+                    Flexible(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerRight,
+                        child: costText,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            )
+          : Row(
+              children: [
+                Expanded(child: labelText),
+                // Flexible + scale-down (instead of fixed widths) so long
+                // amounts at large system text sizes shrink to fit instead
+                // of clipping inside a rigid 92dp box.
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerRight,
+                    child: unitsText,
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerRight,
+                    child: costText,
+                  ),
+                ),
+              ],
             ),
-          ),
-          Text('${units.toStringAsFixed(2)} kWh'),
-          const SizedBox(width: 14),
-          SizedBox(
-            width: 92,
-            child: Text(
-              'PKR ${cost.toStringAsFixed(2)}',
-              textAlign: TextAlign.end,
-              style: const TextStyle(
-                color: AppColors.forest,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

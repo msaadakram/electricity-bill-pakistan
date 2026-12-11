@@ -95,6 +95,45 @@ void main() {
       },
     );
 
+    test('accepts a numeric zero response code', () async {
+      final result = await fetchWith(
+        MockClient(
+          (request) async => http.Response(
+            jsonEncode(<String, dynamic>{
+              'ResponseCode': 0,
+              'Bills': <String, dynamic>{
+                'BillInfo': <String, dynamic>{'CompanyName': 'K-Electric'},
+              },
+            }),
+            200,
+          ),
+        ),
+      );
+
+      expect(result, isA<BillInquirySuccess>());
+      expect((result as BillInquirySuccess).bill.company, 'K-Electric');
+    });
+
+    test('still reports a numeric failure response code', () async {
+      final result = await fetchWith(
+        MockClient(
+          (request) async => http.Response(
+            jsonEncode(<String, dynamic>{
+              'ResponseCode': 10,
+              'ResponseDescription': 'Invalid reference number',
+            }),
+            200,
+          ),
+        ),
+      );
+
+      expect(result, isA<BillInquiryFailure>());
+      expect(
+        (result as BillInquiryFailure).message,
+        'Invalid reference number',
+      );
+    });
+
     test('url encodes the request values', () async {
       late String body;
       final result = await fetchWith(

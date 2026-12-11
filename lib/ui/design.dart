@@ -6,7 +6,12 @@ import 'app_theme.dart';
 import 'motion.dart';
 
 class Eyebrow extends StatelessWidget {
-  const Eyebrow(this.text, {this.color = AppColors.ink, this.size = 11, super.key});
+  const Eyebrow(
+    this.text, {
+    this.color = AppColors.ink,
+    this.size = 11,
+    super.key,
+  });
 
   final String text;
   final Color color;
@@ -51,13 +56,19 @@ class DisplayHeading extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         for (final line in lines)
-          Text(
-            line.text,
-            style: AppTheme.display(
-              size: size,
-              color: line.color ?? defaultColor,
-              height: height,
-              letterSpacing: letterSpacing,
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              line.text,
+              maxLines: 1,
+              softWrap: false,
+              style: AppTheme.display(
+                size: size,
+                color: line.color ?? defaultColor,
+                height: height,
+                letterSpacing: letterSpacing,
+              ),
             ),
           ),
       ],
@@ -100,7 +111,10 @@ class TickerStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (!AppMotion.ambient) {
+    // The static scrolling strip is also the reduced-motion fallback: the
+    // system "disable animations" setting turns the endless marquee into a
+    // plain horizontally scrollable strip.
+    if (!AppMotion.ambient || MediaQuery.disableAnimationsOf(context)) {
       return Container(
         height: height,
         color: AppColors.ink,
@@ -149,6 +163,9 @@ class _MarqueeStripState extends State<_MarqueeStrip>
   }
 
   void _measure() {
+    if (!mounted) {
+      return;
+    }
     final box = _copyKey.currentContext?.findRenderObject() as RenderBox?;
     if (box == null || !box.hasSize) {
       return;
@@ -203,14 +220,17 @@ class _MarqueeStripState extends State<_MarqueeStrip>
       child: LayoutBuilder(
         builder: (context, constraints) {
           final copies = _copyWidth > 0
-              ? ((constraints.maxWidth / _copyWidth).ceil() + 1).clamp(2, 12)
+              ? ((constraints.maxWidth / _copyWidth).ceil() + 2).clamp(2, 24)
               : 2;
           return ClipRect(
             child: AnimatedBuilder(
               animation: _controller,
               builder: (context, child) {
                 final dx = _copyWidth * _controller.value;
-                return Transform.translate(offset: Offset(-dx, 0), child: child);
+                return Transform.translate(
+                  offset: Offset(-dx, 0),
+                  child: child,
+                );
               },
               child: OverflowBox(
                 alignment: Alignment.centerLeft,
@@ -267,14 +287,18 @@ class SectionHeader extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Row(
-          children: [
-            Expanded(child: Eyebrow(eyebrow, color: eyebrowColor)),
-            if (eyebrowTrailing != null) ...[
-              const SizedBox(width: 12),
-              eyebrowTrailing!,
+        SizedBox(
+          width: double.infinity,
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 12,
+            runSpacing: 8,
+            children: [
+              Eyebrow(eyebrow, color: eyebrowColor),
+              ?eyebrowTrailing,
             ],
-          ],
+          ),
         ),
         const SizedBox(height: 10),
         Text(
@@ -289,9 +313,8 @@ class SectionHeader extends StatelessWidget {
           const SizedBox(height: 12),
           Text(
             description!,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: descriptionColor,
-            ),
+            style: Theme.of(context).textTheme.bodyMedium
+                ?.copyWith(color: descriptionColor),
           ),
         ],
       ],
@@ -363,13 +386,7 @@ class StatPill extends StatelessWidget {
   }
 }
 
-enum PillVariant {
-  solid,
-
-  outline,
-
-  inverted,
-}
+enum PillVariant { solid, outline, inverted }
 
 class PillButton extends StatelessWidget {
   const PillButton({
@@ -413,14 +430,21 @@ class PillButton extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        Text(
-          label,
-          style: TextStyle(
-            fontFamily: AppTheme.bodyFont,
-            fontSize: 14,
-            fontWeight: FontWeight.w800,
-            letterSpacing: 0.2,
-            color: foreground,
+        Flexible(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              label,
+              maxLines: 1,
+              softWrap: false,
+              style: TextStyle(
+                fontFamily: AppTheme.bodyFont,
+                fontSize: 14,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 0.2,
+                color: foreground,
+              ),
+            ),
           ),
         ),
         if (icon != null) ...[
@@ -477,22 +501,24 @@ class SoftCard extends StatelessWidget {
       side: borderSide ?? BorderSide.none,
     );
 
-    final content = Material(
+    if (onTap == null) {
+      return Material(
+        color: color,
+        shape: shape,
+        child: Padding(padding: padding, child: child),
+      );
+    }
+    // The InkWell must sit inside the coloured Material: a transparent
+    // Material above it paints the splash underneath the opaque card, so the
+    // tap feedback is invisible.
+    return Material(
       color: color,
       shape: shape,
-      clipBehavior: onTap == null ? Clip.none : Clip.antiAlias,
-      child: Padding(padding: padding, child: child),
-    );
-
-    if (onTap == null) {
-      return content;
-    }
-    return Material(
-      color: Colors.transparent,
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
         customBorder: shape,
-        child: content,
+        child: Padding(padding: padding, child: child),
       ),
     );
   }
@@ -549,6 +575,7 @@ class RoundActionButton extends StatelessWidget {
     this.size = 38,
     this.background = AppColors.ink,
     this.foreground = Colors.white,
+    this.semanticLabel,
     super.key,
   });
 
@@ -557,10 +584,11 @@ class RoundActionButton extends StatelessWidget {
   final double size;
   final Color background;
   final Color foreground;
+  final String? semanticLabel;
 
   @override
   Widget build(BuildContext context) {
-    final button = Material(
+    final material = Material(
       color: background,
       shape: const CircleBorder(),
       clipBehavior: Clip.antiAlias,
@@ -573,6 +601,16 @@ class RoundActionButton extends StatelessWidget {
         ),
       ),
     );
+    // Decorative arrows (onTap == null with no label) sit inside an already
+    // tappable card. Expose them to semantics as nothing instead of an
+    // empty unlabelled node that screen readers may stop on.
+    final button = (onTap == null && semanticLabel == null)
+        ? ExcludeSemantics(child: material)
+        : Semantics(
+            button: onTap != null,
+            label: semanticLabel,
+            child: material,
+          );
 
     if (onTap == null) {
       return button;

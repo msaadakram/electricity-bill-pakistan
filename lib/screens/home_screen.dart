@@ -13,6 +13,7 @@ import '../widgets/home_how_it_works.dart';
 import '../widgets/home_tools.dart';
 import 'battery_life_screen.dart';
 import 'calculator_hub_screen.dart';
+import 'electricity_bill_screen.dart';
 import 'energy_saving_screen.dart';
 import 'generator_screen.dart';
 import 'info_screen.dart';
@@ -56,14 +57,12 @@ class _HomeScreenState extends State<HomeScreen> {
         _push(InfoScreen.disclaimer());
       case DrawerAction.privacy:
         _push(InfoScreen.privacy());
-      case DrawerAction.share:
-      case DrawerAction.rate:
-        break;
     }
   }
 
   void _push(Widget screen) {
-    Navigator.of(context).push(AppPageRoute<void>(builder: (context) => screen));
+    Navigator.of(context)
+        .push(AppPageRoute<void>(builder: (context) => screen));
   }
 
   void _scrollToCompanies() {
@@ -129,9 +128,9 @@ class _HomeScreenState extends State<HomeScreen> {
                   overseasBillCompanies.length + overseasCompanies.length,
             ),
           ),
-          const TickerStrip(
+          TickerStrip(
             items: [
-              '37 supported providers',
+              '${pakistanCompanies.length + overseasCompanies.length + overseasBillCompanies.length} supported providers',
               'Duplicate bills',
               'Solar & generator tools',
               'Energy saving tips',
@@ -152,7 +151,7 @@ class _HomeScreenState extends State<HomeScreen> {
           const ScrollReveal(child: HomeHowItWorks()),
           ScrollReveal(
             child: HomeToolsSection(
-              onElectricityBill: () => _push(const CalculatorHubScreen()),
+              onElectricityBill: () => _push(const ElectricityBillScreen()),
               onGenerator: () => _push(const GeneratorScreen()),
               onSolarPlant: () => _push(const SolarPlantScreen()),
               onSolarLoad: () => _push(const SolarLoadScreen()),

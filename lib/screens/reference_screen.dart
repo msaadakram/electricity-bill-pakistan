@@ -38,8 +38,18 @@ class _ReferenceScreenState extends State<ReferenceScreen> {
   }
 
   Future<void> _loadLastReference() async {
-    final history = await _historyService.load(widget.company.id);
+    final initial = _referenceController.text;
+    final List<String> history;
+    try {
+      history = await _historyService.load(widget.company.historyKey);
+    } on Object {
+      return;
+    }
     if (!mounted || history.isEmpty) {
+      return;
+    }
+    // Don't overwrite anything the user typed while the history was loading.
+    if (_referenceController.text != initial) {
       return;
     }
     _referenceController.text = history.first;
@@ -52,7 +62,19 @@ class _ReferenceScreenState extends State<ReferenceScreen> {
   }
 
   Future<void> _showHistory() async {
-    final history = await _historyService.load(widget.company.id);
+    final List<String> history;
+    try {
+      history = await _historyService.load(widget.company.historyKey);
+    } on Object {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Could not load saved reference numbers.'),
+          ),
+        );
+      }
+      return;
+    }
     if (!mounted) {
       return;
     }
@@ -95,18 +117,28 @@ class _ReferenceScreenState extends State<ReferenceScreen> {
       ),
     );
 
-    if (selected != null) {
+    if (selected != null && mounted) {
       _referenceController.text = selected;
     }
   }
 
   Future<void> _getBill() async {
-    final reference = _referenceController.text.trim();
-    if (reference.length < 10) {
+    if (_saving) {
+      return;
+    }
+    // Reference numbers are often copied from bills with grouping spaces
+    // or dashes (e.g. "1234-5678-9012"); strip those separators so the
+    // digits-only validation, history and bill lookup all see the plain
+    // number the utilities expect.
+    final reference = _referenceController.text.trim().replaceAll(
+      RegExp(r'[\s-]'),
+      '',
+    );
+    if (reference.length < 10 || !RegExp(r'^\d+$').hasMatch(reference)) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
-            'Reference number cannot be empty or less than 10 digits.',
+            'Reference number must be at least 10 digits and contain digits only.',
           ),
         ),
       );
@@ -114,7 +146,11 @@ class _ReferenceScreenState extends State<ReferenceScreen> {
     }
 
     setState(() => _saving = true);
-    await _historyService.save(widget.company.id, reference);
+    try {
+      await _historyService.save(widget.company.historyKey, reference);
+    } on Object {
+      // Losing the history entry must not block the bill flow.
+    }
     if (!mounted) {
       return;
     }
@@ -154,20 +190,28 @@ class _ReferenceScreenState extends State<ReferenceScreen> {
   @override
   Widget build(BuildContext context) {
     final company = widget.company;
+    // Long overseas names (and large system text) need more than the default
+    // 26 dp strip, otherwise the subtitle wraps past the AppBar bottom.
+    final subtitleHeight =
+        MediaQuery.textScalerOf(context).scale(13) * 1.3 + 10;
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
         title: const Text('Reference No.'),
         bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(26),
+          preferredSize: Size.fromHeight(subtitleHeight),
           child: Align(
             alignment: Alignment.centerLeft,
             child: Padding(
               padding: const EdgeInsets.fromLTRB(18, 0, 18, 8),
               child: Text(
                 '${company.name} Bill',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
-                  color: AppColors.deepForest,
+                  // Forest on the primary AppBar is 5.1:1; deepForest was
+                  // only 3.1:1 for this 13px subtitle.
+                  color: AppColors.forest,
                   fontSize: 13,
                   fontWeight: FontWeight.w700,
                 ),
@@ -216,34 +260,37 @@ class _ReferenceScreenState extends State<ReferenceScreen> {
                       ),
                     ),
                   ),
-                  const SizedBox(height: 16),
-                  Text(
-                    'Bill category',
-                    style: Theme.of(context).textTheme.labelMedium,
-                  ),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      _CategoryPill(
-                        label: 'Domestic',
-                        selected: _category == 'Domestic',
-                        onTap: () => setState(() => _category = 'Domestic'),
-                      ),
-                      _CategoryPill(
-                        label: 'Industrial',
-                        selected: _category == 'Industrial',
-                        onTap: () => setState(() => _category = 'Industrial'),
-                      ),
-                    ],
-                  ),
+                  if (widget.company.isPakistan) ...[
+                    const SizedBox(height: 16),
+                    Text(
+                      'Bill category',
+                      style: Theme.of(context).textTheme.labelMedium,
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        _CategoryPill(
+                          label: 'Domestic',
+                          selected: _category == 'Domestic',
+                          onTap: () => setState(() => _category = 'Domestic'),
+                        ),
+                        _CategoryPill(
+                          label: 'Industrial',
+                          selected: _category == 'Industrial',
+                          onTap: () => setState(() => _category = 'Industrial'),
+                        ),
+                      ],
+                    ),
+                  ] else
+                    const SizedBox(height: 4),
                   const SizedBox(height: 20),
                   PillButton(
                     key: const Key('get-bill-button'),
-                    label: company.usesBillInquiryApi
-                        ? 'Get Bill'
-                        : 'Get Duplicate Bill',
+                    label: company.isPakistan
+                        ? 'Get Duplicate Bill'
+                        : 'Get Bill',
                     icon: Icons.receipt_long_outlined,
                     expand: true,
                     onPressed: _saving ? null : _getBill,
@@ -335,11 +382,15 @@ class _CategoryPill extends StatelessWidget {
         child: InkWell(
           onTap: onTap,
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+            // 13dp vertical padding keeps the pill at/over the 48dp minimum
+            // touch target (12dp measured 46.8dp).
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 13),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(AppRadius.chip),
+              // primaryText/muted borders pass 3:1 on the white card;
+              // primary (2.4:1) and mint (1.5:1) left the pill edges faint.
               border: Border.all(
-                color: selected ? AppColors.primary : AppColors.mint,
+                color: selected ? AppColors.primaryText : AppColors.muted,
                 width: 1.4,
               ),
             ),

@@ -26,7 +26,11 @@ class HomeHero extends StatelessWidget {
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [AppColors.primary, AppColors.primaryLight, AppColors.softGreen],
+          colors: [
+            AppColors.primary,
+            AppColors.primaryLight,
+            AppColors.softGreen,
+          ],
           stops: [0, 0.58, 1],
         ),
       ),
@@ -66,7 +70,10 @@ class HomeHero extends StatelessWidget {
                   child: DisplayHeading(
                     lines: [
                       DisplayLine('KNOW YOUR', color: AppColors.ink),
-                      DisplayLine('BILL.', color: Colors.white),
+                      // White on this gradient was only ~2.1-2.4:1. Forest
+                      // passes AA on every gradient stop and keeps the
+                      // two-tone headline.
+                      DisplayLine('BILL.', color: AppColors.forest),
                     ],
                     size: 40,
                   ),
@@ -79,7 +86,9 @@ class HomeHero extends StatelessWidget {
                     child: Text(
                       'Duplicate bills for Pakistan and overseas providers, plus the calculators that size your generator, solar plant and battery.',
                       style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: AppColors.deepForest,
+                        // deepForest was only ~3.1-3.6:1 on the gradient for
+                        // this body text; ink passes AA on every stop.
+                        color: AppColors.ink,
                         fontWeight: FontWeight.w600,
                         height: 1.55,
                       ),
@@ -93,19 +102,15 @@ class HomeHero extends StatelessWidget {
                     spacing: 10,
                     runSpacing: 10,
                     children: [
-                      PressableScale(
-                        child: PillButton(
-                          label: 'Find my company',
-                          icon: Icons.arrow_forward_rounded,
-                          onPressed: onFindCompany,
-                        ),
+                      PillButton(
+                        label: 'Find my company',
+                        icon: Icons.arrow_forward_rounded,
+                        onPressed: onFindCompany,
                       ),
-                      PressableScale(
-                        child: PillButton(
-                          label: 'Open calculators',
-                          variant: PillVariant.outline,
-                          onPressed: onCalculators,
-                        ),
+                      PillButton(
+                        label: 'Open calculators',
+                        variant: PillVariant.outline,
+                        onPressed: onCalculators,
                       ),
                     ],
                   ),
@@ -167,15 +172,25 @@ class _HeroEyebrow extends StatelessWidget {
               width: 8,
               height: 8,
               decoration: const BoxDecoration(
-                color: AppColors.primary,
+                // deepForest on the white pill (7.3:1) instead of primary
+                // (2.4:1), so the pulsing dot stays clearly visible.
+                color: AppColors.deepForest,
                 shape: BoxShape.circle,
               ),
             ),
           ),
           const SizedBox(width: 8),
-          Text(
-            'BILL VIEWER · ENERGY TOOLS',
-            style: AppTheme.eyebrow(color: AppColors.deepForest, size: 10),
+          Flexible(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                'BILL VIEWER · ENERGY TOOLS',
+                maxLines: 1,
+                softWrap: false,
+                style: AppTheme.eyebrow(color: AppColors.deepForest, size: 10),
+              ),
+            ),
           ),
         ],
       ),
@@ -184,10 +199,7 @@ class _HeroEyebrow extends StatelessWidget {
 }
 
 class _HeroStats extends StatelessWidget {
-  const _HeroStats({
-    required this.pakistanCount,
-    required this.overseasCount,
-  });
+  const _HeroStats({required this.pakistanCount, required this.overseasCount});
 
   final int pakistanCount;
   final int overseasCount;
@@ -200,9 +212,12 @@ class _HeroStats extends StatelessWidget {
       ('06', 'Calculators', null),
     ];
 
+    // Ink on the translucent white pill over the gradient passes AA; the
+    // previous white values were ~1.8-2.0:1 and the deepForest labels
+    // ~3.6-4.1:1, both below the minimum for their text sizes.
     final valueStyle = AppTheme.display(
       size: 22,
-      color: Colors.white,
+      color: AppColors.ink,
       letterSpacing: -0.8,
     );
 
@@ -225,20 +240,28 @@ class _HeroStats extends StatelessWidget {
         children: [
           for (var index = 0; index < stats.length; index++) ...[
             if (index > 0)
-              Container(width: 1, height: 30, color: Colors.white.withValues(alpha: 0.45)),
+              Container(
+                width: 1,
+                height: 30,
+                color: AppColors.ink.withValues(alpha: 0.35),
+              ),
             Expanded(
               child: Column(
                 children: [
                   statValue(stats[index]),
                   const SizedBox(height: 2),
-                  Text(
-                    stats[index].$2.toUpperCase(),
-                    style: TextStyle(
-                      fontFamily: AppTheme.bodyFont,
-                      fontSize: 9.5,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 0.9,
-                      color: AppColors.deepForest,
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      stats[index].$2.toUpperCase(),
+                      maxLines: 1,
+                      style: TextStyle(
+                        fontFamily: AppTheme.bodyFont,
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.9,
+                        color: AppColors.ink,
+                      ),
                     ),
                   ),
                 ],

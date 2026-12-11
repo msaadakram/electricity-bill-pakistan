@@ -2,20 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../app_info.dart';
 import '../ui/app_theme.dart';
 import '../ui/motion.dart';
 
-enum DrawerAction {
-  calculators,
-  energySaving,
-  about,
-  disclaimer,
-  privacy,
-  share,
-  rate,
-}
-
-const _playStoreAppId = 'com.nextep.wapda.billchecker';
+enum DrawerAction { calculators, energySaving, about, disclaimer, privacy }
 
 class AppDrawer extends StatelessWidget {
   const AppDrawer({required this.onAction, super.key});
@@ -23,7 +14,11 @@ class AppDrawer extends StatelessWidget {
   final ValueChanged<DrawerAction> onAction;
 
   static const _drawerItems = <(IconData, String, DrawerAction)>[
-    (Icons.calculate_outlined, 'Electricity Calculators', DrawerAction.calculators),
+    (
+      Icons.calculate_outlined,
+      'Electricity Calculators',
+      DrawerAction.calculators,
+    ),
     (
       Icons.energy_savings_leaf_outlined,
       'Energy Saving Tips',
@@ -34,26 +29,50 @@ class AppDrawer extends StatelessWidget {
     (Icons.privacy_tip_outlined, 'Privacy Policy', DrawerAction.privacy),
   ];
 
-  Future<void> _share(BuildContext context) async {
-    await SharePlus.instance.share(
-      ShareParams(
-        title: 'Electricity Bill Pakistan',
-        text: 'Check electricity bills and estimate solar requirements with Electricity Bill Pakistan.',
-      ),
-    );
+  Future<void> _share(ScaffoldMessengerState messenger) async {
+    try {
+      await SharePlus.instance.share(
+        ShareParams(
+          title: 'Electricity Bill Pakistan',
+          text: 'Check electricity bills and estimate solar requirements with Electricity Bill Pakistan.',
+        ),
+      );
+    } on Object {
+      if (messenger.mounted) {
+        messenger.showSnackBar(
+          const SnackBar(content: Text('Could not open the share sheet.')),
+        );
+      }
+    }
   }
 
-  Future<void> _rate(BuildContext context) async {
-    const playStore = 'market://details?id=$_playStoreAppId';
-    final webStore =
-        'https://play.google.com/store/apps/details?id=$_playStoreAppId';
-    if (!await launchUrl(
-      Uri.parse(playStore),
-      mode: LaunchMode.externalApplication,
-    )) {
-      await launchUrl(
-        Uri.parse(webStore),
+  Future<void> _rate(ScaffoldMessengerState messenger) async {
+    var launched = false;
+    try {
+      launched = await launchUrl(
+        AppInfo.playStoreMarketUri,
         mode: LaunchMode.externalApplication,
+      );
+    } on Object {
+      launched = false;
+    }
+    if (!launched) {
+      try {
+        launched = await launchUrl(
+          AppInfo.playStoreWebUri,
+          mode: LaunchMode.externalApplication,
+        );
+      } on Object {
+        launched = false;
+      }
+    }
+    if (!launched && messenger.mounted) {
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Could not open the Play Store. Please try again later.',
+          ),
+        ),
       );
     }
   }
@@ -104,10 +123,12 @@ class AppDrawer extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 5),
-                  const Text(
-                    'V: 4.3.2',
+                  Text(
+                    'V: ${AppInfo.version}',
                     style: TextStyle(
-                      color: AppColors.deepForest,
+                      // Ink passes AA on the header gradient; deepForest was
+                      // only ~3.1-3.3:1 at this size.
+                      color: AppColors.ink,
                       fontSize: 11.5,
                       fontWeight: FontWeight.w700,
                       letterSpacing: 0.6,
@@ -135,8 +156,9 @@ class AppDrawer extends StatelessWidget {
                       icon: Icons.share_outlined,
                       label: 'Share App',
                       onTap: () {
+                        final messenger = ScaffoldMessenger.of(context);
                         Navigator.of(context).pop();
-                        _share(context);
+                        _share(messenger);
                       },
                     ),
                   ),
@@ -146,8 +168,9 @@ class AppDrawer extends StatelessWidget {
                       icon: Icons.star_outline_rounded,
                       label: 'Rate Us',
                       onTap: () {
+                        final messenger = ScaffoldMessenger.of(context);
                         Navigator.of(context).pop();
-                        _rate(context);
+                        _rate(messenger);
                       },
                     ),
                   ),

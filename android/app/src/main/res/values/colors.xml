@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="ic_launcher_background">#FFFFFF</color>
-    <color name="splash_background">#F2FAF4</color>
+    <!-- Pure white (was #F2FAF4): the pale cream-mint read as a yellowish
+         blank flash on opening, especially on warm displays. White is
+         neutral and matches the Flutter launch overlay exactly. -->
+    <color name="splash_background">#FFFFFF</color>
 </resources>

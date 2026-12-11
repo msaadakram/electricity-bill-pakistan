@@ -21,13 +21,27 @@ abstract final class AppColors {
 
   static const paleAlt = Color(0xFFEEFBF2);
 
-  static const muted = Color(0xFF5C8A70);
+  // Darkened from #5C8A70: the old value was only 3.4:1 on pale and 3.9:1 on
+  // white, below the 4.5:1 WCAG AA minimum for the body/helper text it
+  // styles. This shade passes AA on pale, white, background and paleAlt.
+  static const muted = Color(0xFF336F52);
 
   static const surface = Color(0xFFFFFFFF);
 
-  static const danger = Color(0xFFC62828);
-  static const warning = Color(0xFFF57C00);
+  // Darkened from #C62828: as text on its own 14% status-chip tint it was
+  // 4.50:1 — exactly at the AA limit with no margin. This shade keeps the
+  // same red family with comfortable margin on white, pale and its tint.
+  static const danger = Color(0xFFB71C1C);
+
+  // Darkened from #F57C00 (2.4:1 on its own tint) so warning text such as
+  // the UNPAID status chip passes AA on white and on its tinted chip.
+  static const warning = Color(0xFF9C4F00);
   static const success = Color(0xFF116335);
+
+  /// Text-safe variant of [primary] for use on light surfaces. [primary]
+  /// itself is only ~2.2:1 on the app background, so display headings that
+  /// use a green accent line use this token (5.6:1 on background) instead.
+  static const primaryText = Color(0xFF177245);
 
   static const accent = primary;
 
@@ -58,17 +72,15 @@ abstract final class AppTheme {
     letterSpacing: letterSpacing,
   );
 
-  static TextStyle eyebrow({
-    Color color = AppColors.ink,
-    double size = 11,
-  }) => TextStyle(
-    fontFamily: bodyFont,
-    fontSize: size,
-    fontWeight: FontWeight.w800,
-    color: color,
-    letterSpacing: 1.7,
-    height: 1.2,
-  );
+  static TextStyle eyebrow({Color color = AppColors.ink, double size = 11}) =>
+      TextStyle(
+        fontFamily: bodyFont,
+        fontSize: size,
+        fontWeight: FontWeight.w800,
+        color: color,
+        letterSpacing: 1.7,
+        height: 1.2,
+      );
 
   static ThemeData get light {
     const colorScheme = ColorScheme.light(
@@ -80,6 +92,11 @@ abstract final class AppTheme {
       onSurface: AppColors.forest,
       error: AppColors.danger,
       onError: Colors.white,
+      // Tooltip (and any other inverse-surface widget) defaults would
+      // otherwise use the baseline scheme's purple-gray #322F35, which
+      // clashes with the green palette. Pin it to the app ink.
+      inverseSurface: AppColors.ink,
+      onInverseSurface: Colors.white,
     );
 
     return ThemeData(
@@ -160,13 +177,16 @@ abstract final class AppTheme {
           fontWeight: FontWeight.w500,
           fontSize: 12,
         ),
+        // Mint was 1.5:1 against the white field fill, so empty fields had
+        // almost invisible boundaries. Muted passes 3:1 (non-text) on every
+        // light surface fields sit on.
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppRadius.field),
-          borderSide: const BorderSide(color: AppColors.mint, width: 1.4),
+          borderSide: const BorderSide(color: AppColors.muted, width: 1.4),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppRadius.field),
-          borderSide: const BorderSide(color: AppColors.mint, width: 1.4),
+          borderSide: const BorderSide(color: AppColors.muted, width: 1.4),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppRadius.field),
@@ -237,23 +257,31 @@ abstract final class AppTheme {
         ),
       ),
       switchTheme: SwitchThemeData(
+        // The unselected thumb was white on a mint track (1.5:1): the thumb
+        // was nearly invisible against its own track. A deepForest thumb and
+        // a deepForest outline around the unselected track keep both the
+        // thumb and the track boundary perceivable.
         thumbColor: WidgetStateProperty.resolveWith(
           (states) => states.contains(WidgetState.selected)
               ? AppColors.primary
-              : AppColors.surface,
+              : AppColors.deepForest,
         ),
         trackColor: WidgetStateProperty.resolveWith(
           (states) => states.contains(WidgetState.selected)
               ? AppColors.forest
               : AppColors.mint,
         ),
-        trackOutlineColor: WidgetStateProperty.all(Colors.transparent),
+        trackOutlineColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.selected)
+              ? Colors.transparent
+              : AppColors.deepForest,
+        ),
       ),
       radioTheme: RadioThemeData(
         fillColor: WidgetStateProperty.resolveWith(
           (states) => states.contains(WidgetState.selected)
               ? AppColors.forest
-              : AppColors.mint,
+              : AppColors.muted,
         ),
       ),
       snackBarTheme: SnackBarThemeData(
@@ -277,7 +305,7 @@ abstract final class AppTheme {
         textColor: AppColors.forest,
       ),
       dividerTheme: const DividerThemeData(
-        color: AppColors.mint,
+        color: AppColors.muted,
         thickness: 1,
         space: 1,
       ),

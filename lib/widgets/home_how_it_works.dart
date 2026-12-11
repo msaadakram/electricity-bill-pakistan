@@ -55,8 +55,7 @@ class HomeHowItWorks extends StatelessWidget {
               titleSize: 30,
               eyebrowColor: AppColors.primary,
               titleColor: Colors.white,
-              description:
-                  'Tell us your provider and your reference number. The bill breakdown appears the moment the utility page answers.',
+              description: 'Tell us your provider and your reference number. The bill breakdown appears the moment the utility page answers.',
               descriptionColor: AppColors.mint,
             ),
           ),
@@ -133,7 +132,13 @@ class _Step extends StatelessWidget {
               ),
               if (!isLast)
                 Expanded(
-                  child: Container(width: 2, color: AppColors.deepForest),
+                  // deepForest on the forest section was ~1.2:1, almost
+                  // invisible. Half-strength mint reads as a soft connector
+                  // line while staying clearly visible.
+                  child: Container(
+                    width: 2,
+                    color: AppColors.mint.withValues(alpha: 0.5),
+                  ),
                 ),
             ],
           ),
@@ -146,17 +151,14 @@ class _Step extends StatelessWidget {
                 children: [
                   Text(
                     step.$2,
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      color: Colors.white,
-                      fontSize: 18,
-                    ),
+                    style: Theme.of(context).textTheme.titleLarge
+                        ?.copyWith(color: Colors.white, fontSize: 18),
                   ),
                   const SizedBox(height: 6),
                   Text(
                     step.$3,
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: AppColors.mint,
-                    ),
+                    style: Theme.of(context).textTheme.bodyMedium
+                        ?.copyWith(color: AppColors.mint),
                   ),
                   const SizedBox(height: 12),
                   Wrap(
@@ -171,9 +173,7 @@ class _Step extends StatelessWidget {
                           ),
                           decoration: BoxDecoration(
                             color: AppColors.deepForest,
-                            borderRadius: BorderRadius.circular(
-                              AppRadius.chip,
-                            ),
+                            borderRadius: BorderRadius.circular(AppRadius.chip),
                           ),
                           child: Text(
                             tag,
@@ -255,14 +255,19 @@ class _BillPreviewPanel extends StatelessWidget {
                   ),
               ];
               if (wide) {
-                return Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    for (var index = 0; index < tiles.length; index++) ...[
-                      if (index > 0) const SizedBox(width: 10),
-                      Expanded(child: tiles[index]),
+                // The panel sits inside a vertically unbounded scroll view, so
+                // the row must measure its own intrinsic height before the
+                // stretched tiles can share it.
+                return IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (var index = 0; index < tiles.length; index++) ...[
+                        if (index > 0) const SizedBox(width: 10),
+                        Expanded(child: tiles[index]),
+                      ],
                     ],
-                  ],
+                  ),
                 );
               }
               return Column(
@@ -309,7 +314,9 @@ class _PreviewTile extends StatelessWidget {
           Text(
             index,
             style: const TextStyle(
-              color: AppColors.deepForest,
+              // Ink on primary is 6.3:1; deepForest was only 3.1:1 for this
+              // small label.
+              color: AppColors.ink,
               fontSize: 10.5,
               fontWeight: FontWeight.w800,
               letterSpacing: 0.8,
@@ -332,7 +339,7 @@ class _PreviewTile extends StatelessWidget {
           Text(
             label,
             style: const TextStyle(
-              color: AppColors.deepForest,
+              color: AppColors.ink,
               fontSize: 11.5,
               fontWeight: FontWeight.w700,
             ),
@@ -340,13 +347,13 @@ class _PreviewTile extends StatelessWidget {
           const SizedBox(height: 14),
           Row(
             children: [
-              Icon(icon, size: 14, color: AppColors.deepForest),
+              Icon(icon, size: 14, color: AppColors.ink),
               const SizedBox(width: 6),
               const Expanded(
                 child: Text(
                   'Updated live',
                   style: TextStyle(
-                    color: AppColors.deepForest,
+                    color: AppColors.ink,
                     fontSize: 10.5,
                     fontWeight: FontWeight.w700,
                   ),

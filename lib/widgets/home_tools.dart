@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../ui/app_theme.dart';
@@ -83,22 +85,34 @@ class HomeToolsSection extends StatelessWidget {
           LayoutBuilder(
             builder: (context, constraints) {
               final columns = constraints.maxWidth > 620 ? 3 : 2;
-              return GridView.count(
+              final cellWidth =
+                  (constraints.maxWidth - 12 * (columns - 1)) / columns;
+              // Keep the original proportions on roomy screens, but grow the
+              // cells on narrow displays and with large text so the caption
+              // and OPEN row never get squeezed out of the card.
+              final scaler = MediaQuery.textScalerOf(context);
+              final minimumHeight =
+                  130 +
+                  scaler.scale(14.5) * 1.35 +
+                  scaler.scale(11.5) * 1.3 * 2 +
+                  6;
+              final cellHeight = math.max(cellWidth / 0.85, minimumHeight);
+              return GridView.builder(
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
-                crossAxisCount: columns,
-                mainAxisSpacing: 12,
-                crossAxisSpacing: 12,
-                childAspectRatio: 0.85,
-                children: [
-                  for (var index = 0; index < cards.length; index++)
-                    FadeSlideIn(
-                      delay: Duration(milliseconds: 55 * index),
-                      child: PressableScale(
-                        child: _ToolCard(entry: cards[index]),
-                      ),
-                    ),
-                ],
+                itemCount: cards.length,
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: columns,
+                  mainAxisSpacing: 12,
+                  crossAxisSpacing: 12,
+                  mainAxisExtent: cellHeight,
+                ),
+                itemBuilder: (context, index) => FadeSlideIn(
+                  delay: Duration(milliseconds: 55 * index),
+                  child: PressableScale(
+                    child: _ToolCard(entry: cards[index]),
+                  ),
+                ),
               );
             },
           ),

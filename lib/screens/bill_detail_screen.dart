@@ -44,10 +44,15 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
   Future<void> _loadBill() async {
     setState(() => _loading = true);
 
-    final result = await widget.fetcher.fetchBill(
-      companyCode: widget.company.id,
-      referenceNumber: widget.referenceNumber,
-    );
+    BillInquiryResult result;
+    try {
+      result = await widget.fetcher.fetchBill(
+        companyCode: widget.company.id,
+        referenceNumber: widget.referenceNumber,
+      );
+    } on Object {
+      result = const BillInquiryFailure('Failed to load bill');
+    }
 
     if (!mounted) {
       return;
@@ -113,9 +118,8 @@ class _LoadingView extends StatelessWidget {
           const SizedBox(height: 16),
           Text(
             'Please wait…',
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-              color: AppColors.deepForest,
-            ),
+            style: Theme.of(context).textTheme.titleMedium
+                ?.copyWith(color: AppColors.deepForest),
           ),
         ],
       ),
@@ -194,7 +198,9 @@ class _BillContent extends StatelessWidget {
   final Company company;
 
   Color _statusColor(BillStatusKind kind) => switch (kind) {
-    BillStatusKind.unpaid => const Color(0xFFF57C00),
+    // Token instead of a duplicated hex literal: the warning token now
+    // passes AA on its tint (the old #F57C00 was 2.4:1).
+    BillStatusKind.unpaid => AppColors.warning,
     BillStatusKind.paid => AppColors.success,
     BillStatusKind.blocked => AppColors.danger,
     BillStatusKind.other => AppColors.primaryDark,
@@ -268,9 +274,8 @@ class _BillContent extends StatelessWidget {
                       vertical: 7,
                     ),
                     decoration: BoxDecoration(
-                      color: _statusColor(bill.statusKind).withValues(
-                        alpha: 0.14,
-                      ),
+                      color: _statusColor(bill.statusKind)
+                          .withValues(alpha: 0.14),
                       borderRadius: BorderRadius.circular(AppRadius.chip),
                     ),
                     child: Text(
@@ -310,8 +315,8 @@ class _BillContent extends StatelessWidget {
                 ),
                 const SizedBox(height: 8),
                 _DetailText(
-                  'Applicable Charges (PKR): ${bill.applicableCharges}'
-                  '\nFed Payment: Rs ${bill.fedPayment}',
+                  'Applicable Charges (PKR): ${bill.applicableCharges.isEmpty ? 'N/A' : bill.applicableCharges}'
+                  '\nFed Payment: ${bill.fedPayment.isEmpty ? 'N/A' : 'Rs ${bill.fedPayment}'}',
                 ),
                 const SizedBox(height: 16),
                 Container(
@@ -322,7 +327,7 @@ class _BillContent extends StatelessWidget {
                     borderRadius: BorderRadius.circular(AppRadius.chip),
                   ),
                   child: Text(
-                    'Amount to Pay: Rs. ${bill.totalPayable}',
+                    'Amount to Pay: ${_rupees(bill.totalPayable)}',
                     style: const TextStyle(
                       fontSize: 17,
                       fontWeight: FontWeight.w800,
@@ -373,7 +378,7 @@ class _BillContent extends StatelessWidget {
     );
   }
 
-  static String _rupees(String value) => value.isEmpty ? '' : 'Rs. $value';
+  static String _rupees(String value) => value.isEmpty ? 'N/A' : 'Rs. $value';
 }
 
 class _DetailText extends StatelessWidget {

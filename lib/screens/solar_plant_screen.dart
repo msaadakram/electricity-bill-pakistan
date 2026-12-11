@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../ui/app_theme.dart';
 import '../ui/design.dart';
 import '../utils/calculations.dart';
+import '../utils/parse.dart';
 import '../widgets/calculator_parts.dart';
 
 class SolarPlantScreen extends StatefulWidget {
@@ -13,6 +14,16 @@ class SolarPlantScreen extends StatefulWidget {
 }
 
 class _SolarPlantScreenState extends State<SolarPlantScreen> {
+  static const _labels = <String, String>{
+    'batteries': 'Number of batteries',
+    'load': 'Connected load (W)',
+    'capacity': 'Battery capacity (Ah)',
+    'voltage': 'Battery voltage (V)',
+    'efficiency': 'Inverter efficiency (%)',
+    'sunHours': 'Average sun hours per day',
+    'panel': 'Panel capacity (W)',
+  };
+
   final _controllers = <String, TextEditingController>{
     'batteries': TextEditingController(text: '4'),
     'load': TextEditingController(text: '1000'),
@@ -32,54 +43,109 @@ class _SolarPlantScreenState extends State<SolarPlantScreen> {
   }
 
   void _calculate() {
-    double read(String key) =>
-        double.tryParse(_controllers[key]!.text.trim()) ?? double.nan;
-    final values = {
-      for (final entry in _controllers.entries) entry.key: read(entry.key),
-    };
-    if (values.values.any((value) => value.isNaN || value < 0)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Enter valid values for every field.')),
-      );
+    final values = <String, double>{};
+    for (final entry in _controllers.entries) {
+      final parsed = parseFiniteDouble(entry.value.text);
+      if (parsed == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Enter a valid number for "${_labels[entry.key] ?? entry.key}".',
+            ),
+          ),
+        );
+        return;
+      }
+      values[entry.key] = parsed;
+    }
+
+    final batteries = values['batteries']!;
+    final load = values['load']!;
+    final capacity = values['capacity']!;
+    final voltage = values['voltage']!;
+    final efficiencyPercent = values['efficiency']!;
+    final sunHours = values['sunHours']!;
+    final panel = values['panel']!;
+    final dailyEnergyKwh = load * sunHours / 1000;
+    final rawPanelCount = panel > 0 ? dailyEnergyKwh * 1000 / panel : 0.0;
+
+    String? error;
+    if (batteries < 1 ||
+        batteries > 64 ||
+        batteries != batteries.roundToDouble()) {
+      error = 'Number of batteries must be a whole number between 1 and 64.';
+    } else if (load < 0) {
+      error = 'Connected load cannot be negative.';
+    } else if (capacity <= 0) {
+      error = 'Battery capacity must be greater than 0 Ah.';
+    } else if (voltage <= 0) {
+      error = 'Battery voltage must be greater than 0 V.';
+    } else if (efficiencyPercent <= 0 || efficiencyPercent > 100) {
+      error = 'Inverter efficiency must be greater than 0 and at most 100.';
+    } else if (sunHours < 0 || sunHours > 24) {
+      error = 'Average sun hours must be between 0 and 24.';
+    } else if (panel <= 0) {
+      error = 'Panel capacity must be greater than 0 W.';
+    } else if (!(capacity * voltage * batteries).isFinite ||
+        !(load * sunHours).isFinite ||
+        !rawPanelCount.isFinite) {
+      error = 'These values are too large. Please reduce them.';
+    }
+
+    if (error != null) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(error)));
       return;
     }
 
     final estimate = estimateSolarPlant(
-      numberOfBatteries: values['batteries']!,
-      loadWatts: values['load']!,
-      batteryCapacityAh: values['capacity']!,
-      batteryVoltage: values['voltage']!,
-      efficiency: values['efficiency']! / 100,
-      panelWatt: values['panel']!,
-      sunHours: values['sunHours']!,
+      numberOfBatteries: batteries,
+      loadWatts: load,
+      batteryCapacityAh: capacity,
+      batteryVoltage: voltage,
+      efficiency: efficiencyPercent / 100,
+      panelWatt: panel,
+      sunHours: sunHours,
     );
+    if (!estimate.inverterKw.isFinite ||
+        !estimate.backupHours.isFinite ||
+        !estimate.panelKw.isFinite) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('These values are too large. Please reduce them.'),
+        ),
+      );
+      return;
+    }
 
     showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Solar plant estimate'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ResultStat(
-              label: 'Recommended inverter',
-              value: '${estimate.inverterKw.toStringAsFixed(2)} kW',
-              icon: Icons.electrical_services_rounded,
-            ),
-            const SizedBox(height: 10),
-            ResultStat(
-              label: 'Battery backup',
-              value: '${estimate.backupHours.toStringAsFixed(1)} hours',
-              icon: Icons.battery_charging_full_rounded,
-            ),
-            const SizedBox(height: 10),
-            ResultStat(
-              label: 'Solar panels',
-              value:
-                  '${estimate.panelCount} (${estimate.panelKw.toStringAsFixed(2)} kW)',
-              icon: Icons.solar_power_outlined,
-            ),
-          ],
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ResultStat(
+                label: 'Recommended inverter',
+                value: '${estimate.inverterKw.toStringAsFixed(2)} kW',
+                icon: Icons.electrical_services_rounded,
+              ),
+              const SizedBox(height: 10),
+              ResultStat(
+                label: 'Battery backup',
+                value: '${estimate.backupHours.toStringAsFixed(1)} hours',
+                icon: Icons.battery_charging_full_rounded,
+              ),
+              const SizedBox(height: 10),
+              ResultStat(
+                label: 'Solar panels',
+                value:
+                    '${estimate.panelCount} (${estimate.panelKw.toStringAsFixed(2)} kW)',
+                icon: Icons.solar_power_outlined,
+              ),
+            ],
+          ),
         ),
         actions: [
           TextButton(
@@ -105,8 +171,7 @@ class _SolarPlantScreenState extends State<SolarPlantScreen> {
                 const CalculatorIntro(
                   eyebrow: 'Solar plant',
                   title: 'Size the whole system',
-                  description:
-                      'Set your battery bank, connected load and the panels you plan to use.',
+                  description: 'Set your battery bank, connected load and the panels you plan to use.',
                 ),
                 const SizedBox(height: 14),
                 SoftCard(
@@ -116,6 +181,7 @@ class _SolarPlantScreenState extends State<SolarPlantScreen> {
                       _NumberField(
                         controller: _controllers['batteries']!,
                         label: 'Number of batteries',
+                        wholeNumber: true,
                       ),
                       _NumberField(
                         controller: _controllers['load']!,
@@ -191,10 +257,15 @@ class _SolarPlantScreenState extends State<SolarPlantScreen> {
 }
 
 class _NumberField extends StatelessWidget {
-  const _NumberField({required this.controller, required this.label});
+  const _NumberField({
+    required this.controller,
+    required this.label,
+    this.wholeNumber = false,
+  });
 
   final TextEditingController controller;
   final String label;
+  final bool wholeNumber;
 
   @override
   Widget build(BuildContext context) {
@@ -202,7 +273,9 @@ class _NumberField extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 12),
       child: TextField(
         controller: controller,
-        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        keyboardType: wholeNumber
+            ? TextInputType.number
+            : const TextInputType.numberWithOptions(decimal: true),
         decoration: InputDecoration(labelText: label),
       ),
     );

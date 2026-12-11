@@ -44,6 +44,8 @@ void main() {
     AppMotion.launchOverride = true;
     addTearDown(() => AppMotion.launchOverride = null);
 
+    Directory('/tmp/kilo').createSync(recursive: true);
+
     final key = GlobalKey();
     await tester.pumpWidget(
       RepaintBoundary(key: key, child: const BillCheckerApp()),
@@ -55,7 +57,8 @@ void main() {
       await tester.runAsync(() async {
         final image = await boundary.toImage(pixelRatio: 1);
         final data = await image.toByteData(format: ui.ImageByteFormat.png);
-        File('/tmp/kilo/$name.png').writeAsBytesSync(data!.buffer.asUint8List());
+        File('/tmp/kilo/$name.png')
+            .writeAsBytesSync(data!.buffer.asUint8List());
       });
     }
 

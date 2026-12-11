@@ -72,9 +72,24 @@ class _FadeSlideInState extends State<FadeSlideIn>
   void initState() {
     super.initState();
     final total = widget.delay + widget.duration;
+    if (total <= Duration.zero) {
+      // A zero length reveal has nothing to animate. Keep a controller so
+      // dispose stays uniform, but render the child immediately instead of
+      // dividing by a zero duration.
+      _controller = AnimationController(
+        vsync: this,
+        duration: const Duration(milliseconds: 1),
+      );
+      _animation = const AlwaysStoppedAnimation<double>(1);
+      _done = true;
+      return;
+    }
     _controller = AnimationController(vsync: this, duration: total)
       ..addStatusListener(_handleStatus);
-    final begin = widget.delay.inMicroseconds / total.inMicroseconds;
+    final begin = (widget.delay.inMicroseconds / total.inMicroseconds).clamp(
+      0.0,
+      1.0,
+    );
     _animation = _controller.drive(
       CurveTween(curve: Interval(begin, 1, curve: widget.curve)),
     );
@@ -95,7 +110,7 @@ class _FadeSlideInState extends State<FadeSlideIn>
 
   @override
   Widget build(BuildContext context) {
-    if (_done) {
+    if (_done || MediaQuery.disableAnimationsOf(context)) {
       return widget.child;
     }
     return FadeTransition(
@@ -178,6 +193,9 @@ class _ScrollRevealState extends State<ScrollReveal>
     }
     final box = context.findRenderObject();
     if (box is! RenderBox || !box.hasSize) {
+      // No size yet (very first frame, slow startup): retry next frame
+      // instead of staying invisible until the user happens to scroll.
+      WidgetsBinding.instance.addPostFrameCallback((_) => _evaluate());
       return;
     }
     final viewport = RenderAbstractViewport.maybeOf(box);
@@ -187,7 +205,10 @@ class _ScrollRevealState extends State<ScrollReveal>
     }
     final reveal = viewport.getOffsetToReveal(box, 0.0);
     final position = scrollable.position;
-    if (reveal.offset < position.pixels + position.viewportDimension) {
+    // Include the viewport cache extent (250dp, matching ListView's
+    // default) so sections fade in just before entering the viewport
+    // instead of popping in mid-scroll.
+    if (reveal.offset < position.pixels + position.viewportDimension + 250) {
       _reveal();
     }
   }
@@ -203,6 +224,9 @@ class _ScrollRevealState extends State<ScrollReveal>
 
   @override
   Widget build(BuildContext context) {
+    if (MediaQuery.disableAnimationsOf(context)) {
+      return widget.child;
+    }
     return FadeTransition(opacity: _animation, child: widget.child);
   }
 }
@@ -227,19 +251,11 @@ class PressableScale extends StatefulWidget {
 class _PressableScaleState extends State<PressableScale>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
-  bool _active = false;
 
   @override
   void initState() {
     super.initState();
-    _controller = AnimationController(vsync: this, duration: widget.duration)
-      ..addStatusListener(_handleStatus);
-  }
-
-  void _handleStatus(AnimationStatus status) {
-    if (status == AnimationStatus.dismissed && mounted && _active) {
-      setState(() => _active = false);
-    }
+    _controller = AnimationController(vsync: this, duration: widget.duration);
   }
 
   @override
@@ -252,7 +268,6 @@ class _PressableScaleState extends State<PressableScale>
     if (!mounted) {
       return;
     }
-    setState(() => _active = true);
     _controller.forward();
   }
 
@@ -265,9 +280,12 @@ class _PressableScaleState extends State<PressableScale>
 
   @override
   Widget build(BuildContext context) {
-    if (!_active) {
+    if (MediaQuery.disableAnimationsOf(context)) {
       return widget.child;
     }
+    // The listener must stay in the tree at all times; previously the
+    // Listener was only added after the first press, so the first tap was
+    // never detected and the scale animation never ran.
     return Listener(
       behavior: HitTestBehavior.translucent,
       onPointerDown: (_) => _press(),
@@ -302,6 +320,9 @@ class AnimatedCounter extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (MediaQuery.disableAnimationsOf(context)) {
+      return Text('$value$suffix', style: style);
+    }
     return TweenAnimationBuilder<double>(
       tween: Tween<double>(begin: 0, end: value.toDouble()),
       duration: duration,
@@ -319,25 +340,28 @@ class AppPageRoute<T> extends PageRouteBuilder<T> {
     : super(
         transitionDuration: AppMotion.medium,
         reverseTransitionDuration: AppMotion.fast,
-        pageBuilder: (context, animation, secondaryAnimation) => builder(context),
-        transitionsBuilder:
-            (context, animation, secondaryAnimation, child) {
-              final curved = CurvedAnimation(
-                parent: animation,
-                curve: AppMotion.emphasized,
-                reverseCurve: AppMotion.exit,
-              );
-              return FadeTransition(
-                opacity: curved,
-                child: SlideTransition(
-                  position: Tween<Offset>(
-                    begin: const Offset(0, 0.06),
-                    end: Offset.zero,
-                  ).animate(curved),
-                  child: child,
-                ),
-              );
-            },
+        pageBuilder: (context, animation, secondaryAnimation) =>
+            builder(context),
+        transitionsBuilder: (context, animation, secondaryAnimation, child) {
+          if (MediaQuery.disableAnimationsOf(context)) {
+            return child;
+          }
+          final curved = CurvedAnimation(
+            parent: animation,
+            curve: AppMotion.emphasized,
+            reverseCurve: AppMotion.exit,
+          );
+          return FadeTransition(
+            opacity: curved,
+            child: SlideTransition(
+              position: Tween<Offset>(
+                begin: const Offset(0, 0.06),
+                end: Offset.zero,
+              ).animate(curved),
+              child: child,
+            ),
+          );
+        },
       );
 }
 
@@ -363,15 +387,27 @@ class AmbientDrift extends StatefulWidget {
 class _AmbientDriftState extends State<AmbientDrift>
     with SingleTickerProviderStateMixin {
   AnimationController? _controller;
+  bool _shouldAnimate = false;
 
   @override
-  void initState() {
-    super.initState();
-    if (!AppMotion.ambient) {
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // The controller is synced here rather than in initState so the system
+    // reduced-motion setting can stop the endless drift (and its ticker)
+    // altogether, not just hide its effect.
+    final shouldAnimate =
+        AppMotion.ambient && !MediaQuery.disableAnimationsOf(context);
+    if (shouldAnimate == _shouldAnimate) {
       return;
     }
-    _controller = AnimationController(vsync: this, duration: widget.period)
-      ..repeat();
+    _shouldAnimate = shouldAnimate;
+    if (shouldAnimate) {
+      _controller = AnimationController(vsync: this, duration: widget.period)
+        ..repeat();
+    } else {
+      _controller?.dispose();
+      _controller = null;
+    }
   }
 
   @override
@@ -425,15 +461,26 @@ class AmbientPulse extends StatefulWidget {
 class _AmbientPulseState extends State<AmbientPulse>
     with SingleTickerProviderStateMixin {
   AnimationController? _controller;
+  bool _shouldAnimate = false;
 
   @override
-  void initState() {
-    super.initState();
-    if (!AppMotion.ambient) {
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Synced here (not initState) so reduced-motion stops the endless pulse
+    // and disposes its ticker instead of leaving it running invisibly.
+    final shouldAnimate =
+        AppMotion.ambient && !MediaQuery.disableAnimationsOf(context);
+    if (shouldAnimate == _shouldAnimate) {
       return;
     }
-    _controller = AnimationController(vsync: this, duration: widget.period)
-      ..repeat(reverse: true);
+    _shouldAnimate = shouldAnimate;
+    if (shouldAnimate) {
+      _controller = AnimationController(vsync: this, duration: widget.period)
+        ..repeat(reverse: true);
+    } else {
+      _controller?.dispose();
+      _controller = null;
+    }
   }
 
   @override
@@ -452,7 +499,8 @@ class _AmbientPulseState extends State<AmbientPulse>
       animation: controller,
       child: widget.child,
       builder: (context, child) {
-        final scale = widget.minScale +
+        final scale =
+            widget.minScale +
             (widget.maxScale - widget.minScale) * controller.value;
         return Transform.scale(scale: scale, child: child);
       },
@@ -480,19 +528,11 @@ class PressableSlide extends StatefulWidget {
 class _PressableSlideState extends State<PressableSlide>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
-  bool _active = false;
 
   @override
   void initState() {
     super.initState();
-    _controller = AnimationController(vsync: this, duration: widget.duration)
-      ..addStatusListener(_handleStatus);
-  }
-
-  void _handleStatus(AnimationStatus status) {
-    if (status == AnimationStatus.dismissed && mounted && _active) {
-      setState(() => _active = false);
-    }
+    _controller = AnimationController(vsync: this, duration: widget.duration);
   }
 
   @override
@@ -505,7 +545,6 @@ class _PressableSlideState extends State<PressableSlide>
     if (!mounted) {
       return;
     }
-    setState(() => _active = true);
     _controller.forward();
   }
 
@@ -518,7 +557,7 @@ class _PressableSlideState extends State<PressableSlide>
 
   @override
   Widget build(BuildContext context) {
-    if (!_active) {
+    if (MediaQuery.disableAnimationsOf(context)) {
       return widget.child;
     }
     return Listener(

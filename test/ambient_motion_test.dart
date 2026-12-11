@@ -2,32 +2,7 @@ import 'package:billchecker/screens/home_screen.dart';
 import 'package:billchecker/ui/app_theme.dart';
 import 'package:billchecker/ui/motion.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-
-Future<void> _loadFonts() async {
-  const families = {
-    'ArchivoBlack': ['assets/fonts/ArchivoBlack-400.ttf'],
-    'PlusJakartaSans': [
-      'assets/fonts/PlusJakartaSans-400.ttf',
-      'assets/fonts/PlusJakartaSans-500.ttf',
-      'assets/fonts/PlusJakartaSans-600.ttf',
-      'assets/fonts/PlusJakartaSans-700.ttf',
-      'assets/fonts/PlusJakartaSans-800.ttf',
-    ],
-  };
-  for (final entry in families.entries) {
-    final loader = FontLoader(entry.key);
-    for (final path in entry.value) {
-      loader.addFont(rootBundle.load(path));
-    }
-    await loader.load();
-  }
-
-  final iconLoader = FontLoader('MaterialIcons')
-    ..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'));
-  await iconLoader.load();
-}
 
 void main() {
   testWidgets('ambient motion renders the home screen without errors', (
@@ -36,8 +11,6 @@ void main() {
     tester.view.physicalSize = const Size(1080, 2340);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
-
-    await _loadFonts();
 
     AppMotion.ambientOverride = true;
     addTearDown(() => AppMotion.ambientOverride = null);
@@ -64,6 +37,9 @@ void main() {
       expect(tester.takeException(), isNull);
     }
 
-    expect(find.text('Select your electricity distribution company'), findsOneWidget);
+    expect(
+      find.text('Select your electricity distribution company'),
+      findsOneWidget,
+    );
   });
 }

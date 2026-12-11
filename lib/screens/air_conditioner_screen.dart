@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../ui/app_theme.dart';
 import '../ui/design.dart';
 import '../utils/calculations.dart';
+import '../utils/parse.dart';
 import '../widgets/calculator_parts.dart';
 
 class AirConditionerScreen extends StatefulWidget {
@@ -28,11 +29,18 @@ class _AirConditionerScreenState extends State<AirConditionerScreen> {
   }
 
   void _calculate() {
-    final length = double.tryParse(_length.text) ?? 0;
-    final width = double.tryParse(_width.text) ?? 0;
-    final height = double.tryParse(_height.text) ?? 0;
-    final people = int.tryParse(_people.text) ?? 0;
-    if (length <= 0 || width <= 0 || height <= 0 || people <= 0) {
+    final length = parseFiniteDouble(_length.text);
+    final width = parseFiniteDouble(_width.text);
+    final height = parseFiniteDouble(_height.text);
+    final people = parseFiniteInt(_people.text);
+    if (length == null ||
+        width == null ||
+        height == null ||
+        people == null ||
+        length <= 0 ||
+        width <= 0 ||
+        height <= 0 ||
+        people <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Enter valid room dimensions.')),
       );
@@ -45,25 +53,35 @@ class _AirConditionerScreenState extends State<AirConditionerScreen> {
       heightFeet: height,
       people: people,
     );
+    if (!tons.isFinite) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('These dimensions are too large. Please reduce them.'),
+        ),
+      );
+      return;
+    }
     showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Recommended AC size'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ResultStat(
-              label: 'Required capacity',
-              value: '${tons.toStringAsFixed(2)} ton',
-              icon: Icons.ac_unit_rounded,
-            ),
-            const SizedBox(height: 12),
-            const Text(
-              'Room size and occupancy are included in the estimate. Climate and room insulation can change the final choice.',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: AppColors.forest, height: 1.45),
-            ),
-          ],
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ResultStat(
+                label: 'Required capacity',
+                value: '${tons.toStringAsFixed(2)} ton',
+                icon: Icons.ac_unit_rounded,
+              ),
+              const SizedBox(height: 12),
+              const Text(
+                'Room size and occupancy are included in the estimate. Climate and room insulation can change the final choice.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: AppColors.forest, height: 1.45),
+              ),
+            ],
+          ),
         ),
         actions: [
           TextButton(
@@ -89,29 +107,20 @@ class _AirConditionerScreenState extends State<AirConditionerScreen> {
                 const CalculatorIntro(
                   eyebrow: 'Air conditioning',
                   title: 'How big is the room?',
-                  description:
-                      'Measure the room in feet and count the people who use it.',
+                  description: 'Measure the room in feet and count the people who use it.',
                 ),
                 const SizedBox(height: 14),
                 SoftCard(
                   padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
                   child: Column(
                     children: [
-                      _Field(
-                        controller: _length,
-                        label: 'Room length (feet)',
-                      ),
-                      _Field(
-                        controller: _width,
-                        label: 'Room width (feet)',
-                      ),
-                      _Field(
-                        controller: _height,
-                        label: 'Room height (feet)',
-                      ),
+                      _Field(controller: _length, label: 'Room length (feet)'),
+                      _Field(controller: _width, label: 'Room width (feet)'),
+                      _Field(controller: _height, label: 'Room height (feet)'),
                       _Field(
                         controller: _people,
                         label: 'Number of people',
+                        wholeNumber: true,
                       ),
                     ],
                   ),
@@ -131,10 +140,15 @@ class _AirConditionerScreenState extends State<AirConditionerScreen> {
 }
 
 class _Field extends StatelessWidget {
-  const _Field({required this.controller, required this.label});
+  const _Field({
+    required this.controller,
+    required this.label,
+    this.wholeNumber = false,
+  });
 
   final TextEditingController controller;
   final String label;
+  final bool wholeNumber;
 
   @override
   Widget build(BuildContext context) {
@@ -142,7 +156,9 @@ class _Field extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 12),
       child: TextField(
         controller: controller,
-        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        keyboardType: wholeNumber
+            ? TextInputType.number
+            : const TextInputType.numberWithOptions(decimal: true),
         decoration: InputDecoration(labelText: label),
       ),
     );
