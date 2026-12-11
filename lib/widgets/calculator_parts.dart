@@ -108,6 +108,85 @@ class ResultStat extends StatelessWidget {
   }
 }
 
+/// Numeric field with a unit dropdown beside it, matching the original
+/// calculators' EditText + unit Spinner rows.
+class UnitNumberField extends StatelessWidget {
+  const UnitNumberField({
+    required this.controller,
+    required this.label,
+    required this.units,
+    required this.unitIndex,
+    required this.onUnitChanged,
+    this.enabled = true,
+    this.helperText,
+    this.wholeNumber = false,
+    super.key,
+  });
+
+  final TextEditingController controller;
+  final String label;
+
+  /// Unit labels in conversion-table order (see calculations.dart).
+  final List<String> units;
+  final int unitIndex;
+  final ValueChanged<int> onUnitChanged;
+  final bool enabled;
+  final String? helperText;
+  final bool wholeNumber;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: TextField(
+              controller: controller,
+              enabled: enabled,
+              keyboardType: wholeNumber
+                  ? TextInputType.number
+                  : const TextInputType.numberWithOptions(decimal: true),
+              decoration: InputDecoration(
+                labelText: label,
+                helperText: helperText,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          SizedBox(
+            width: 92,
+            child: DropdownButtonFormField<int>(
+              initialValue: unitIndex,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Unit'),
+              items: [
+                for (var i = 0; i < units.length; i++)
+                  DropdownMenuItem(
+                    value: i,
+                    child: Text(
+                      units[i],
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+              ],
+              onChanged: enabled
+                  ? (value) {
+                      if (value != null) {
+                        onUnitChanged(value);
+                      }
+                    }
+                  : null,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class CalculatorActionBar extends StatelessWidget {
   const CalculatorActionBar({
     required this.label,

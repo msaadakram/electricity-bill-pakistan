@@ -11,16 +11,10 @@ class SectionHeading extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          title,
-          style: Theme.of(context).textTheme.headlineMedium,
-        ),
+        Text(title, style: Theme.of(context).textTheme.headlineMedium),
         if (subtitle != null) ...[
           const SizedBox(height: 6),
-          Text(
-            subtitle!,
-            style: Theme.of(context).textTheme.bodyMedium,
-          ),
+          Text(subtitle!, style: Theme.of(context).textTheme.bodyMedium),
         ],
       ],
     );

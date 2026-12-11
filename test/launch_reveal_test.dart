@@ -2,6 +2,7 @@ import 'package:billchecker/app.dart';
 import 'package:billchecker/ui/motion.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lottie/lottie.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -15,13 +16,13 @@ void main() {
     await tester.pumpWidget(const BillCheckerApp());
     await tester.pump();
 
-    expect(find.text('ELECTRICITY BILL PAKISTAN'), findsOneWidget);
+    expect(find.text('Electricity Bill Viewer'), findsOneWidget);
     expect(find.text('Electricity Bill Pakistan'), findsOneWidget);
 
     await tester.pump(const Duration(milliseconds: 1400));
     await tester.pumpAndSettle();
 
-    expect(find.text('ELECTRICITY BILL PAKISTAN'), findsNothing);
+    expect(find.text('Electricity Bill Viewer'), findsNothing);
     expect(find.text('Electricity Bill Pakistan'), findsOneWidget);
   });
 
@@ -33,7 +34,7 @@ void main() {
     await tester.pumpWidget(const BillCheckerApp());
     await tester.pump();
 
-    expect(find.text('ELECTRICITY BILL PAKISTAN'), findsNothing);
+    expect(find.text('Electricity Bill Viewer'), findsNothing);
     expect(find.text('Electricity Bill Pakistan'), findsOneWidget);
   });
 
@@ -65,7 +66,9 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('launch overlay background is plain white', (tester) async {
+  testWidgets('launch overlay shows the original splash artwork', (
+    tester,
+  ) async {
     SharedPreferences.setMockInitialValues({});
     AppMotion.launchOverride = true;
     addTearDown(() => AppMotion.launchOverride = null);
@@ -73,11 +76,13 @@ void main() {
     await tester.pumpWidget(const BillCheckerApp());
     await tester.pump();
 
-    final overlay = find.ancestor(
-      of: find.text('ELECTRICITY BILL PAKISTAN'),
-      matching: find.byType(ColoredBox),
+    // Original splash: splash_a background, sliding title band and the
+    // looping lightning Lottie animation.
+    expect(
+      find.image(const AssetImage('assets/images/splash_a.jpg')),
+      findsOneWidget,
     );
-    final coloredBox = tester.widget<ColoredBox>(overlay.first);
-    expect(coloredBox.color, Colors.white);
+    expect(find.text('Electricity Bill Viewer'), findsOneWidget);
+    expect(find.byType(Lottie), findsOneWidget);
   });
 }

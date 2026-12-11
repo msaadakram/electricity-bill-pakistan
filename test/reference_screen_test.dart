@@ -4,6 +4,7 @@ import 'package:billchecker/models/company.dart';
 import 'package:billchecker/screens/bill_detail_screen.dart';
 import 'package:billchecker/screens/reference_screen.dart';
 import 'package:billchecker/services/bill_api_service.dart';
+import 'package:billchecker/services/bill_history_service.dart';
 import 'package:billchecker/ui/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -43,6 +44,62 @@ void main() {
 
     expect(fetcher.referenceNumber, '123456789012');
     expect(find.byType(BillDetailScreen), findsOneWidget);
+    // Successful lookup: the stripped reference is remembered.
+    expect(await BillHistoryService().load('overseasBill:KESC0001'), [
+      '123456789012',
+    ]);
+  });
+
+  testWidgets('a failed bill lookup is not remembered in history', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: ReferenceScreen(
+          company: overseasBillCompanies.firstWhere(
+            (company) => company.id == 'KESC0001',
+          ),
+          billFetcher: _FailingFetcher(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.byKey(const Key('reference-number-field')),
+      '123456789012',
+    );
+    await tester.tap(find.byKey(const Key('get-bill-button')));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(BillDetailScreen), findsOneWidget);
+    expect(await BillHistoryService().load('overseasBill:KESC0001'), isEmpty);
+  });
+
+  testWidgets('LESCO shows Urban/Rural categories and Get Bill', (
+    tester,
+  ) async {
+    // Original GetRefNoActivity: for LESCO (position 9) the category
+    // radios read U/R (Urban/Rural) and the button reads "Get Bill".
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: ReferenceScreen(
+          company: pakistanCompanies.firstWhere(
+            (company) => company.id == 'LESCO001',
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Urban'), findsOneWidget);
+    expect(find.text('Rural'), findsOneWidget);
+    expect(find.text('Domestic'), findsNothing);
+    expect(find.text('Industrial'), findsNothing);
+    expect(find.text('Get Bill'), findsOneWidget);
+    expect(find.text('Get Duplicate Bill'), findsNothing);
   });
 
   Future<void> pumpReferenceScreen(WidgetTester tester) async {
@@ -129,6 +186,14 @@ void main() {
       findsOneWidget,
     );
   });
+}
+
+class _FailingFetcher implements BillFetcher {
+  @override
+  Future<BillInquiryResult> fetchBill({
+    required String companyCode,
+    required String referenceNumber,
+  }) async => const BillInquiryFailure('Failed to load bill');
 }
 
 class _CapturingFetcher implements BillFetcher {

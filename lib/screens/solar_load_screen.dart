@@ -92,12 +92,16 @@ class _SolarLoadScreenState extends State<SolarLoadScreen> {
 
   double _splitAcWatts() {
     const values = [1800.0, 2400.0, 3000.0, 7500.0, 8000.0];
-    return values[_splitAcOptions.indexOf(_splitAcTons)];
+    final index = _splitAcOptions.indexOf(_splitAcTons);
+    // indexOf returns -1 if state ever desyncs from the option list;
+    // fall back to the first entry instead of throwing a RangeError.
+    return values[index < 0 ? 0 : index];
   }
 
   double _inverterAcWatts() {
     const values = [1000.0, 1500.0, 2000.0];
-    return values[_inverterAcOptions.indexOf(_inverterAcTons)];
+    final index = _inverterAcOptions.indexOf(_inverterAcTons);
+    return values[index < 0 ? 0 : index];
   }
 
   void _calculate() {
@@ -133,10 +137,36 @@ class _SolarLoadScreenState extends State<SolarLoadScreen> {
     totalWatts += counts['tv']! * 250;
     totalWatts += counts['fan']! * 100;
 
-    final panelCount = solarPanelsNeeded(
+    // Original formula: round(total / panelWatt) + 1.
+    final panelCount = solarLoadPanelsNeeded(
       totalWatts: totalWatts,
       panelWatt: _panelWatts,
     );
+
+    // Per-appliance detail lines, formatted like the original app's
+    // detail strings (only appliances with a non-zero count appear).
+    String tonText(double tons) =>
+        tons == tons.roundToDouble() ? '${tons.toInt()}' : '$tons';
+    final details = <String>[
+      if (counts['inverteracs']! > 0)
+        '${counts['inverteracs']} Inverter ACs ${tonText(_inverterAcTons)} ton',
+      if (counts['splitacs']! > 0)
+        '${counts['splitacs']} Split ACs ${tonText(_splitAcTons)} ton',
+      if (counts['irons']! > 0) '${counts['irons']} Irons',
+      if (counts['waterpump']! > 0) '${counts['waterpump']} Water Pumps 1HP',
+      if (counts['washingmachine']! > 0)
+        '${counts['washingmachine']} Washing Machines',
+      if (counts['tubelights']! > 0) '${counts['tubelights']} Tube Lights',
+      if (counts['engrysaver']! > 0) '${counts['engrysaver']} Energy Savers',
+      if (counts['ledbulb']! > 0) '${counts['ledbulb']} LED Bulbs',
+      if (counts['freezers']! > 0) '${counts['freezers']} Freezers',
+      if (counts['refrigerators']! > 0)
+        '${counts['refrigerators']} Refrigerators',
+      if (counts['computers']! > 0) '${counts['computers']} Computers',
+      if (counts['ledtv']! > 0) '${counts['ledtv']} LED TV 32',
+      if (counts['tv']! > 0) '${counts['tv']} TV',
+      if (counts['fan']! > 0) '${counts['fan']} Fans',
+    ];
     showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
@@ -158,12 +188,21 @@ class _SolarLoadScreenState extends State<SolarLoadScreen> {
               ),
               const SizedBox(height: 8),
               Text(
-                'Panel capacity: ${_panelWatts.toStringAsFixed(0)} W each',
+                'You need $panelCount solar panels '
+                '(panel capacity ${_panelWatts.toStringAsFixed(0)}W)',
                 style: const TextStyle(
                   color: AppColors.muted,
                   fontWeight: FontWeight.w600,
                 ),
               ),
+              if (details.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                for (final line in details)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(line, style: const TextStyle(fontSize: 13)),
+                  ),
+              ],
             ],
           ),
         ),

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../models/company.dart';
@@ -30,11 +32,30 @@ class _ReferenceScreenState extends State<ReferenceScreen> {
   String _category = 'Domestic';
   bool _saving = false;
 
+  /// LESCO is the exception in the original app: its bill page takes an
+  /// Urban/Rural flag instead of Domestic/Industrial, and the button reads
+  /// "Get Bill" rather than "Get Duplicate Bill".
+  bool get _isLesco =>
+      widget.company.id == 'LESCO001' && widget.company.isPakistan;
+
   @override
   void initState() {
     super.initState();
-    _referenceController.text = widget.company.sampleReference;
+    if (_isLesco) {
+      _category = 'U';
+    }
+    // Deliberately start empty: the sample reference is shown as a hint
+    // only. Prefilling it as real input meant one tap submitted a sample
+    // (potentially real) consumer's reference number.
     _loadLastReference();
+  }
+
+  Future<void> _rememberReference(String reference) async {
+    try {
+      await _historyService.save(widget.company.historyKey, reference);
+    } on Object {
+      // Losing the history entry must not block or break the bill flow.
+    }
   }
 
   Future<void> _loadLastReference() async {
@@ -85,34 +106,61 @@ class _ReferenceScreenState extends State<ReferenceScreen> {
       return;
     }
 
+    var items = history;
     final selected = await showModalBottomSheet<String>(
       context: context,
       showDragHandle: true,
-      builder: (context) => SafeArea(
-        child: ListView(
-          shrinkWrap: true,
-          padding: const EdgeInsets.only(bottom: 12),
-          children: [
-            const Padding(
-              padding: EdgeInsets.fromLTRB(20, 4, 20, 10),
-              child: Text(
-                'Saved reference numbers',
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w800,
-                  color: AppColors.ink,
-                  letterSpacing: -0.3,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setSheetState) => SafeArea(
+          child: ListView(
+            shrinkWrap: true,
+            padding: const EdgeInsets.only(bottom: 12),
+            children: [
+              const Padding(
+                padding: EdgeInsets.fromLTRB(20, 4, 20, 10),
+                child: Text(
+                  'Saved reference numbers',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.ink,
+                    letterSpacing: -0.3,
+                  ),
                 ),
               ),
-            ),
-            ...history.map(
-              (reference) => ListTile(
-                leading: const Icon(Icons.history_rounded),
-                title: Text(reference),
-                onTap: () => Navigator.of(context).pop(reference),
-              ),
-            ),
-          ],
+              if (items.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(20, 4, 20, 16),
+                  child: Text('No saved reference numbers yet.'),
+                )
+              else
+                ...items.map(
+                  (reference) => ListTile(
+                    leading: const Icon(Icons.history_rounded),
+                    title: Text(reference),
+                    trailing: IconButton(
+                      tooltip: 'Delete saved reference number',
+                      icon: const Icon(Icons.delete_outline_rounded),
+                      onPressed: () async {
+                        await _historyService.remove(
+                          widget.company.historyKey,
+                          reference,
+                        );
+                        if (!mounted) {
+                          return;
+                        }
+                        setSheetState(() {
+                          items = items
+                              .where((entry) => entry != reference)
+                              .toList(growable: false);
+                        });
+                      },
+                    ),
+                    onTap: () => Navigator.of(context).pop(reference),
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -145,46 +193,51 @@ class _ReferenceScreenState extends State<ReferenceScreen> {
       return;
     }
 
-    setState(() => _saving = true);
-    try {
-      await _historyService.save(widget.company.historyKey, reference);
-    } on Object {
-      // Losing the history entry must not block the bill flow.
-    }
-    if (!mounted) {
-      return;
-    }
-    setState(() => _saving = false);
-
+    // The reference is remembered only after a bill actually loads (see
+    // onBillLoaded/onPageLoadedSuccessfully below), so mistyped numbers
+    // and failed lookups never pollute the saved history.
     final uri = BillService.billUri(
       company: widget.company,
       referenceNumber: reference,
       category: _category,
     );
 
-    if (widget.company.usesBillInquiryApi) {
+    setState(() => _saving = true);
+    try {
+      if (widget.company.usesBillInquiryApi) {
+        await Navigator.of(context).push(
+          AppPageRoute<void>(
+            builder: (context) => BillDetailScreen(
+              company: widget.company,
+              referenceNumber: reference,
+              fallbackUri: uri,
+              fetcher: widget.billFetcher,
+              onBillLoaded: () => unawaited(_rememberReference(reference)),
+            ),
+          ),
+        );
+        return;
+      }
+
       await Navigator.of(context).push(
         AppPageRoute<void>(
-          builder: (context) => BillDetailScreen(
+          builder: (context) => BillWebViewScreen(
             company: widget.company,
+            uri: uri,
             referenceNumber: reference,
-            fallbackUri: uri,
-            fetcher: widget.billFetcher,
+            onPageLoadedSuccessfully: () =>
+                unawaited(_rememberReference(reference)),
+            // The original shows the QR-scan FAB only in its main PITC
+            // web-view activity, not in the LESCO (WOZoom) variant.
+            showQrButton: !_isLesco,
           ),
         ),
       );
-      return;
+    } finally {
+      if (mounted) {
+        setState(() => _saving = false);
+      }
     }
-
-    await Navigator.of(context).push(
-      AppPageRoute<void>(
-        builder: (context) => BillWebViewScreen(
-          company: widget.company,
-          uri: uri,
-          referenceNumber: reference,
-        ),
-      ),
-    );
   }
 
   @override
@@ -253,6 +306,9 @@ class _ReferenceScreenState extends State<ReferenceScreen> {
                     onSubmitted: (_) => _getBill(),
                     decoration: InputDecoration(
                       labelText: 'Reference number of ${company.name} bill',
+                      hintText: company.sampleReference.isEmpty
+                          ? null
+                          : 'e.g. ${company.sampleReference}',
                       suffixIcon: IconButton(
                         tooltip: 'Saved reference numbers',
                         onPressed: _showHistory,
@@ -272,14 +328,19 @@ class _ReferenceScreenState extends State<ReferenceScreen> {
                       runSpacing: 8,
                       children: [
                         _CategoryPill(
-                          label: 'Domestic',
-                          selected: _category == 'Domestic',
-                          onTap: () => setState(() => _category = 'Domestic'),
+                          label: _isLesco ? 'Urban' : 'Domestic',
+                          selected: _category == (_isLesco ? 'U' : 'Domestic'),
+                          onTap: () => setState(
+                            () => _category = _isLesco ? 'U' : 'Domestic',
+                          ),
                         ),
                         _CategoryPill(
-                          label: 'Industrial',
-                          selected: _category == 'Industrial',
-                          onTap: () => setState(() => _category = 'Industrial'),
+                          label: _isLesco ? 'Rural' : 'Industrial',
+                          selected:
+                              _category == (_isLesco ? 'R' : 'Industrial'),
+                          onTap: () => setState(
+                            () => _category = _isLesco ? 'R' : 'Industrial',
+                          ),
                         ),
                       ],
                     ),
@@ -288,7 +349,7 @@ class _ReferenceScreenState extends State<ReferenceScreen> {
                   const SizedBox(height: 20),
                   PillButton(
                     key: const Key('get-bill-button'),
-                    label: company.isPakistan
+                    label: company.isPakistan && !_isLesco
                         ? 'Get Duplicate Bill'
                         : 'Get Bill',
                     icon: Icons.receipt_long_outlined,

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Cache directory the QR-scanner bridge writes cropped bill screenshots to. -->
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <cache-path name="qrscanner_shared" path="qrscanner_shared/" />
+</paths>

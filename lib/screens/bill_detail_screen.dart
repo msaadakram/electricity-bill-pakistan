@@ -19,6 +19,7 @@ class BillDetailScreen extends StatefulWidget {
     required this.referenceNumber,
     required this.fallbackUri,
     this.fetcher = const BillApiService(),
+    this.onBillLoaded,
     super.key,
   });
 
@@ -26,6 +27,11 @@ class BillDetailScreen extends StatefulWidget {
   final String referenceNumber;
   final Uri fallbackUri;
   final BillFetcher fetcher;
+
+  /// Invoked once per successful load (including retries) so the caller can
+  /// remember the reference number. Failed lookups never trigger it, so
+  /// mistyped numbers do not pollute the saved history.
+  final VoidCallback? onBillLoaded;
 
   @override
   State<BillDetailScreen> createState() => _BillDetailScreenState();
@@ -61,6 +67,9 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
       _result = result;
       _loading = false;
     });
+    if (result is BillInquirySuccess) {
+      widget.onBillLoaded?.call();
+    }
   }
 
   Future<void> _openPaymentPage() async {
@@ -70,6 +79,7 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
           company: widget.company,
           uri: widget.fallbackUri,
           referenceNumber: widget.referenceNumber,
+          onPageLoadedSuccessfully: widget.onBillLoaded,
         ),
       ),
     );

@@ -14,25 +14,26 @@ class SolarPlantScreen extends StatefulWidget {
 }
 
 class _SolarPlantScreenState extends State<SolarPlantScreen> {
+  // Original field order: total load, battery voltage, battery capacity,
+  // required backup time, solar panel watt, connected load to solar panel.
   static const _labels = <String, String>{
-    'batteries': 'Number of batteries',
-    'load': 'Connected load (W)',
-    'capacity': 'Battery capacity (Ah)',
-    'voltage': 'Battery voltage (V)',
-    'efficiency': 'Inverter efficiency (%)',
-    'sunHours': 'Average sun hours per day',
-    'panel': 'Panel capacity (W)',
+    'load': 'Total Load',
+    'voltage': 'Battery Voltage',
+    'capacity': 'Battery Capacity',
+    'backup': 'Required Backup Time',
+    'panel': 'Solar Panel Watt',
+    'connected': 'Connected Load to Solar Panel',
   };
 
   final _controllers = <String, TextEditingController>{
-    'batteries': TextEditingController(text: '4'),
-    'load': TextEditingController(text: '1000'),
-    'capacity': TextEditingController(text: '100'),
-    'voltage': TextEditingController(text: '12'),
-    'efficiency': TextEditingController(text: '80'),
-    'sunHours': TextEditingController(text: '5'),
-    'panel': TextEditingController(text: '375'),
+    for (final key in _labels.keys) key: TextEditingController(),
   };
+
+  int _loadUnit = 0;
+  int _voltageUnit = 0;
+  int _capacityUnit = 0;
+  int _panelUnit = 0;
+  int _connectedUnit = 0;
 
   @override
   void dispose() {
@@ -59,37 +60,26 @@ class _SolarPlantScreenState extends State<SolarPlantScreen> {
       values[entry.key] = parsed;
     }
 
-    final batteries = values['batteries']!;
-    final load = values['load']!;
-    final capacity = values['capacity']!;
-    final voltage = values['voltage']!;
-    final efficiencyPercent = values['efficiency']!;
-    final sunHours = values['sunHours']!;
-    final panel = values['panel']!;
-    final dailyEnergyKwh = load * sunHours / 1000;
-    final rawPanelCount = panel > 0 ? dailyEnergyKwh * 1000 / panel : 0.0;
+    final load = prefixedValue(values['load']!, _loadUnit);
+    final voltage = prefixedValue(values['voltage']!, _voltageUnit);
+    final capacity = prefixedValue(values['capacity']!, _capacityUnit);
+    final backup = values['backup']!;
+    final panel = prefixedValue(values['panel']!, _panelUnit);
+    final connected = prefixedValue(values['connected']!, _connectedUnit);
 
     String? error;
-    if (batteries < 1 ||
-        batteries > 64 ||
-        batteries != batteries.roundToDouble()) {
-      error = 'Number of batteries must be a whole number between 1 and 64.';
-    } else if (load < 0) {
-      error = 'Connected load cannot be negative.';
-    } else if (capacity <= 0) {
-      error = 'Battery capacity must be greater than 0 Ah.';
+    if (load <= 0) {
+      error = 'Total load must be greater than 0.';
     } else if (voltage <= 0) {
-      error = 'Battery voltage must be greater than 0 V.';
-    } else if (efficiencyPercent <= 0 || efficiencyPercent > 100) {
-      error = 'Inverter efficiency must be greater than 0 and at most 100.';
-    } else if (sunHours < 0 || sunHours > 24) {
-      error = 'Average sun hours must be between 0 and 24.';
+      error = 'Battery voltage must be greater than 0.';
+    } else if (capacity <= 0) {
+      error = 'Battery capacity must be greater than 0.';
+    } else if (backup < 0) {
+      error = 'Required backup time cannot be negative.';
     } else if (panel <= 0) {
-      error = 'Panel capacity must be greater than 0 W.';
-    } else if (!(capacity * voltage * batteries).isFinite ||
-        !(load * sunHours).isFinite ||
-        !rawPanelCount.isFinite) {
-      error = 'These values are too large. Please reduce them.';
+      error = 'Solar panel watt must be greater than 0.';
+    } else if (connected < 0) {
+      error = 'Connected load cannot be negative.';
     }
 
     if (error != null) {
@@ -99,17 +89,14 @@ class _SolarPlantScreenState extends State<SolarPlantScreen> {
     }
 
     final estimate = estimateSolarPlant(
-      numberOfBatteries: batteries,
-      loadWatts: load,
-      batteryCapacityAh: capacity,
+      totalLoadWatts: load,
       batteryVoltage: voltage,
-      efficiency: efficiencyPercent / 100,
+      batteryCapacityAh: capacity,
+      requiredBackupHours: backup,
       panelWatt: panel,
-      sunHours: sunHours,
+      connectedLoad: connected,
     );
-    if (!estimate.inverterKw.isFinite ||
-        !estimate.backupHours.isFinite ||
-        !estimate.panelKw.isFinite) {
+    if (!estimate.isFinite) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('These values are too large. Please reduce them.'),
@@ -127,21 +114,44 @@ class _SolarPlantScreenState extends State<SolarPlantScreen> {
             mainAxisSize: MainAxisSize.min,
             children: [
               ResultStat(
-                label: 'Recommended inverter',
-                value: '${estimate.inverterKw.toStringAsFixed(2)} kW',
+                label: 'Inverter Size Should be',
+                value: '${estimate.inverterWatts.toStringAsFixed(0)} watts',
                 icon: Icons.electrical_services_rounded,
               ),
               const SizedBox(height: 10),
               ResultStat(
-                label: 'Battery backup',
-                value: '${estimate.backupHours.toStringAsFixed(1)} hours',
+                label: 'Backup Time of Single Battery',
+                value:
+                    '${estimate.backupHoursSingleBattery.toStringAsFixed(2)} '
+                    'hours',
                 icon: Icons.battery_charging_full_rounded,
               ),
               const SizedBox(height: 10),
               ResultStat(
-                label: 'Solar panels',
+                label: 'Charging Current of Battery',
+                value: '${estimate.chargingCurrentAmps.toStringAsFixed(2)} Amp',
+                icon: Icons.bolt_rounded,
+              ),
+              const SizedBox(height: 10),
+              ResultStat(
+                label: 'Number of Batteries',
+                value: '${estimate.batteryCount.round()} battery',
+                icon: Icons.battery_full_rounded,
+              ),
+              const SizedBox(height: 10),
+              ResultStat(
+                label: 'Solar Panels',
                 value:
-                    '${estimate.panelCount} (${estimate.panelKw.toStringAsFixed(2)} kW)',
+                    '${estimate.panelCount.round()} panels '
+                    '(${estimate.solarWattage.toStringAsFixed(0)} watt)',
+                icon: Icons.solar_power_outlined,
+              ),
+              const SizedBox(height: 10),
+              ResultStat(
+                label: 'Solar Panels + Connected Load',
+                value:
+                    '${estimate.panelCountWithConnectedLoad.round()} panels '
+                    '(${estimate.solarWattageWithConnectedLoad.toStringAsFixed(0)} watt)',
                 icon: Icons.solar_power_outlined,
               ),
             ],
@@ -171,73 +181,58 @@ class _SolarPlantScreenState extends State<SolarPlantScreen> {
                 const CalculatorIntro(
                   eyebrow: 'Solar plant',
                   title: 'Size the whole system',
-                  description: 'Set your battery bank, connected load and the panels you plan to use.',
+                  description:
+                      'Calculate your Solar Energy requirement by completing '
+                      'the below form.',
                 ),
                 const SizedBox(height: 14),
                 SoftCard(
                   padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
                   child: Column(
                     children: [
-                      _NumberField(
-                        controller: _controllers['batteries']!,
-                        label: 'Number of batteries',
-                        wholeNumber: true,
-                      ),
-                      _NumberField(
+                      UnitNumberField(
                         controller: _controllers['load']!,
-                        label: 'Connected load (W)',
+                        label: 'Total Load',
+                        units: wattUnitLabels,
+                        unitIndex: _loadUnit,
+                        onUnitChanged: (value) =>
+                            setState(() => _loadUnit = value),
                       ),
-                      _NumberField(
-                        controller: _controllers['capacity']!,
-                        label: 'Battery capacity (Ah)',
-                      ),
-                      _NumberField(
+                      UnitNumberField(
                         controller: _controllers['voltage']!,
-                        label: 'Battery voltage (V)',
+                        label: 'Battery Voltage',
+                        units: voltageUnitLabels,
+                        unitIndex: _voltageUnit,
+                        onUnitChanged: (value) =>
+                            setState(() => _voltageUnit = value),
+                      ),
+                      UnitNumberField(
+                        controller: _controllers['capacity']!,
+                        label: 'Battery Capacity',
+                        units: ampereHourUnitLabels,
+                        unitIndex: _capacityUnit,
+                        onUnitChanged: (value) =>
+                            setState(() => _capacityUnit = value),
                       ),
                       _NumberField(
-                        controller: _controllers['efficiency']!,
-                        label: 'Inverter efficiency (%)',
+                        controller: _controllers['backup']!,
+                        label: 'Required Backup Time (hour)',
                       ),
-                      _NumberField(
-                        controller: _controllers['sunHours']!,
-                        label: 'Average sun hours per day',
-                      ),
-                      _NumberField(
+                      UnitNumberField(
                         controller: _controllers['panel']!,
-                        label: 'Panel capacity (W)',
+                        label: 'Solar Panel Watt',
+                        units: wattUnitLabels,
+                        unitIndex: _panelUnit,
+                        onUnitChanged: (value) =>
+                            setState(() => _panelUnit = value),
                       ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 12),
-                SoftCard(
-                  color: AppColors.pale,
-                  padding: const EdgeInsets.all(16),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Icon(
-                        Icons.info_outline_rounded,
-                        color: AppColors.forest,
-                        size: 22,
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'How the estimate works',
-                              style: Theme.of(context).textTheme.titleMedium,
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              'Battery backup is based on stored energy and inverter efficiency. Panel count uses the connected load, average sun hours and selected panel wattage.',
-                              style: Theme.of(context).textTheme.bodySmall,
-                            ),
-                          ],
-                        ),
+                      UnitNumberField(
+                        controller: _controllers['connected']!,
+                        label: 'Connected Load to Solar Panel',
+                        units: ampereUnitLabels,
+                        unitIndex: _connectedUnit,
+                        onUnitChanged: (value) =>
+                            setState(() => _connectedUnit = value),
                       ),
                     ],
                   ),
@@ -257,15 +252,10 @@ class _SolarPlantScreenState extends State<SolarPlantScreen> {
 }
 
 class _NumberField extends StatelessWidget {
-  const _NumberField({
-    required this.controller,
-    required this.label,
-    this.wholeNumber = false,
-  });
+  const _NumberField({required this.controller, required this.label});
 
   final TextEditingController controller;
   final String label;
-  final bool wholeNumber;
 
   @override
   Widget build(BuildContext context) {
@@ -273,9 +263,7 @@ class _NumberField extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 12),
       child: TextField(
         controller: controller,
-        keyboardType: wholeNumber
-            ? TextInputType.number
-            : const TextInputType.numberWithOptions(decimal: true),
+        keyboardType: const TextInputType.numberWithOptions(decimal: true),
         decoration: InputDecoration(labelText: label),
       ),
     );

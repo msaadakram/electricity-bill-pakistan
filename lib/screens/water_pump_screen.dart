@@ -14,9 +14,11 @@ class WaterPumpScreen extends StatefulWidget {
 }
 
 class _WaterPumpScreenState extends State<WaterPumpScreen> {
-  final _flow = TextEditingController(text: '100');
-  final _head = TextEditingController(text: '50');
+  final _flow = TextEditingController();
+  final _head = TextEditingController();
   PumpPowerUnit _unit = PumpPowerUnit.horsepower;
+  int _dischargeUnit = 0; // 0 = gallon/min, 1 = litter/min
+  int _headUnit = 0; // index into lengthUnitLabels (0 = ft)
 
   @override
   void dispose() {
@@ -36,9 +38,13 @@ class _WaterPumpScreenState extends State<WaterPumpScreen> {
       );
       return;
     }
+    // Original conversions: litres/min → gallons/min, head → feet.
+    final gallonsPerMinute = _dischargeUnit == 1
+        ? flow * litresPerMinuteToGallonsRate
+        : flow;
     final power = waterPumpPower(
-      flowGallonsPerMinute: flow,
-      headFeet: head,
+      flowGallonsPerMinute: gallonsPerMinute,
+      headFeet: lengthToFeet(head, _headUnit),
       outputUnit: _unit,
     );
     if (!power.isFinite) {
@@ -61,7 +67,7 @@ class _WaterPumpScreenState extends State<WaterPumpScreen> {
         content: SingleChildScrollView(
           child: ResultStat(
             label: 'Required output',
-            value: '${power.toStringAsFixed(3)} $unitText',
+            value: '${power.toStringAsFixed(6)} $unitText',
             icon: Icons.water_drop_outlined,
           ),
         ),
@@ -89,7 +95,9 @@ class _WaterPumpScreenState extends State<WaterPumpScreen> {
                 const CalculatorIntro(
                   eyebrow: 'Water pump',
                   title: 'How much power is needed?',
-                  description: 'Enter the flow rate you need and the height the pump must lift.',
+                  description:
+                      'Enter the flow rate you need and the height the '
+                      'pump must lift.',
                 ),
                 const SizedBox(height: 14),
                 SoftCard(
@@ -102,8 +110,25 @@ class _WaterPumpScreenState extends State<WaterPumpScreen> {
                           decimal: true,
                         ),
                         decoration: const InputDecoration(
-                          labelText: 'Flow rate (gallons per minute)',
+                          labelText: 'Discharge Value',
                         ),
+                      ),
+                      const SizedBox(height: 12),
+                      DropdownButtonFormField<int>(
+                        initialValue: _dischargeUnit,
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                          labelText: 'Discharge unit',
+                        ),
+                        items: const [
+                          DropdownMenuItem(value: 0, child: Text('gallon/min')),
+                          DropdownMenuItem(value: 1, child: Text('litter/min')),
+                        ],
+                        onChanged: (value) {
+                          if (value != null) {
+                            setState(() => _dischargeUnit = value);
+                          }
+                        },
                       ),
                       const SizedBox(height: 12),
                       TextField(
@@ -112,8 +137,28 @@ class _WaterPumpScreenState extends State<WaterPumpScreen> {
                           decimal: true,
                         ),
                         decoration: const InputDecoration(
-                          labelText: 'Total head (feet)',
+                          labelText: 'Differential Head Size',
                         ),
+                      ),
+                      const SizedBox(height: 12),
+                      DropdownButtonFormField<int>(
+                        initialValue: _headUnit,
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                          labelText: 'Head unit',
+                        ),
+                        items: [
+                          for (var i = 0; i < lengthUnitLabels.length; i++)
+                            DropdownMenuItem(
+                              value: i,
+                              child: Text(lengthUnitLabels[i]),
+                            ),
+                        ],
+                        onChanged: (value) {
+                          if (value != null) {
+                            setState(() => _headUnit = value);
+                          }
+                        },
                       ),
                       const SizedBox(height: 12),
                       DropdownButtonFormField<PumpPowerUnit>(

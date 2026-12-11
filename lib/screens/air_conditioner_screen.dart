@@ -14,10 +14,14 @@ class AirConditionerScreen extends StatefulWidget {
 }
 
 class _AirConditionerScreenState extends State<AirConditionerScreen> {
-  final _length = TextEditingController(text: '12');
-  final _width = TextEditingController(text: '10');
+  // Original defaults: height "8" and persons "1", length/width empty.
+  final _length = TextEditingController();
+  final _width = TextEditingController();
   final _height = TextEditingController(text: '8');
-  final _people = TextEditingController(text: '2');
+  final _people = TextEditingController(text: '1');
+  int _lengthUnit = 0;
+  int _widthUnit = 0;
+  int _heightUnit = 0;
 
   @override
   void dispose() {
@@ -48,9 +52,9 @@ class _AirConditionerScreenState extends State<AirConditionerScreen> {
     }
 
     final tons = requiredAcTons(
-      lengthFeet: length,
-      widthFeet: width,
-      heightFeet: height,
+      lengthFeet: lengthToFeet(length, _lengthUnit),
+      widthFeet: lengthToFeet(width, _widthUnit),
+      heightFeet: lengthToFeet(height, _heightUnit),
       people: people,
     );
     if (!tons.isFinite) {
@@ -71,7 +75,7 @@ class _AirConditionerScreenState extends State<AirConditionerScreen> {
             children: [
               ResultStat(
                 label: 'Required capacity',
-                value: '${tons.toStringAsFixed(2)} ton',
+                value: '${tons.toStringAsFixed(4)} ton',
                 icon: Icons.ac_unit_rounded,
               ),
               const SizedBox(height: 12),
@@ -107,16 +111,38 @@ class _AirConditionerScreenState extends State<AirConditionerScreen> {
                 const CalculatorIntro(
                   eyebrow: 'Air conditioning',
                   title: 'How big is the room?',
-                  description: 'Measure the room in feet and count the people who use it.',
+                  description:
+                      'Measure the room and count the people who use it.',
                 ),
                 const SizedBox(height: 14),
                 SoftCard(
                   padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
                   child: Column(
                     children: [
-                      _Field(controller: _length, label: 'Room length (feet)'),
-                      _Field(controller: _width, label: 'Room width (feet)'),
-                      _Field(controller: _height, label: 'Room height (feet)'),
+                      UnitNumberField(
+                        controller: _length,
+                        label: 'Room length',
+                        units: lengthUnitLabels,
+                        unitIndex: _lengthUnit,
+                        onUnitChanged: (value) =>
+                            setState(() => _lengthUnit = value),
+                      ),
+                      UnitNumberField(
+                        controller: _width,
+                        label: 'Room width',
+                        units: lengthUnitLabels,
+                        unitIndex: _widthUnit,
+                        onUnitChanged: (value) =>
+                            setState(() => _widthUnit = value),
+                      ),
+                      UnitNumberField(
+                        controller: _height,
+                        label: 'Room height',
+                        units: lengthUnitLabels,
+                        unitIndex: _heightUnit,
+                        onUnitChanged: (value) =>
+                            setState(() => _heightUnit = value),
+                      ),
                       _Field(
                         controller: _people,
                         label: 'Number of people',

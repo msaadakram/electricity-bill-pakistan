@@ -26,6 +26,11 @@ android {
 
     signingConfigs {
         if (keystorePropertiesFile.exists()) {
+            val requiredKeys = listOf("keyAlias", "keyPassword", "storeFile", "storePassword")
+            val missingKeys = requiredKeys.filter { keystoreProperties.getProperty(it) == null }
+            require(missingKeys.isEmpty()) {
+                "android/key.properties is missing required keys: ${missingKeys.joinToString(", ")}"
+            }
             create("release") {
                 keyAlias = keystoreProperties["keyAlias"] as String
                 keyPassword = keystoreProperties["keyPassword"] as String
@@ -53,15 +58,32 @@ android {
 
     buildTypes {
         release {
-            // Only wire up the release signing config when key.properties is
-            // present; otherwise release builds fall back to the debug keys so
-            // the project configures cleanly on machines without them.
+            // Wire up the release signing config when key.properties is
+            // present. The fallback to debug keys below only lets *non-release*
+            // builds configure cleanly on machines without a keystore; the
+            // task-graph guard further down aborts any actual release build
+            // (assemble/bundle/install Release) so a production artifact can
+            // never be silently debug-signed.
             signingConfig = if (keystorePropertiesFile.exists()) {
                 signingConfigs.getByName("release")
             } else {
                 signingConfigs.getByName("debug")
             }
         }
+    }
+}
+
+// Fail release builds loudly when no signing keystore is configured,
+// instead of shipping a debug-signed APK/AAB that cannot be updated
+// through the Play Store.
+gradle.taskGraph.whenReady {
+    val isReleaseBuild = allTasks.any { it.name.contains("Release") }
+    if (isReleaseBuild && !keystorePropertiesFile.exists()) {
+        throw GradleException(
+            "Release signing is not configured: create android/key.properties " +
+                "(see README 'Release builds') before building a release artifact. " +
+                "Refusing to build a debug-signed release.",
+        )
     }
 }
 

@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../app_info.dart';
 import '../ui/app_theme.dart';
 import '../ui/motion.dart';
+import 'rate_us_dialog.dart';
 
 enum DrawerAction { calculators, energySaving, about, disclaimer, privacy }
 
@@ -13,10 +14,13 @@ class AppDrawer extends StatelessWidget {
 
   final ValueChanged<DrawerAction> onAction;
 
+  // Same order as the original app's drawer menu, with the internally
+  // handled Share / Rate Us / More Apps entries interleaved in `build`.
   static const _drawerItems = <(IconData, String, DrawerAction)>[
+    (Icons.gavel_rounded, 'Disclaimer', DrawerAction.disclaimer),
     (
       Icons.calculate_outlined,
-      'Electricity Calculators',
+      'Electricity Calculator',
       DrawerAction.calculators,
     ),
     (
@@ -24,17 +28,31 @@ class AppDrawer extends StatelessWidget {
       'Energy Saving Tips',
       DrawerAction.energySaving,
     ),
-    (Icons.info_outline_rounded, 'About Us', DrawerAction.about),
-    (Icons.gavel_rounded, 'Disclaimer', DrawerAction.disclaimer),
-    (Icons.privacy_tip_outlined, 'Privacy Policy', DrawerAction.privacy),
   ];
+
+  static const _aboutItem = (
+    Icons.info_outline_rounded,
+    'About Us',
+    DrawerAction.about,
+  );
+  static const _privacyItem = (
+    Icons.privacy_tip_outlined,
+    'Privacy Policy',
+    DrawerAction.privacy,
+  );
 
   Future<void> _share(ScaffoldMessengerState messenger) async {
     try {
+      // Same subject/body as the original app's share intent, with this
+      // app's own Play Store id substituted in the link.
       await SharePlus.instance.share(
         ShareParams(
-          title: 'Electricity Bill Pakistan',
-          text: 'Check electricity bills and estimate solar requirements with Electricity Bill Pakistan.',
+          subject:
+              'Check Your Electricity Bill and Calculate Your Electricity Bill',
+          text:
+              '\nI just found this beautiful App Electricity Bill Viewer on '
+              'PlayStore: Download Free Now\n'
+              'https://play.google.com/store/apps/details?id=${AppInfo.playStoreAppId}\n',
         ),
       );
     } on Object {
@@ -46,25 +64,18 @@ class AppDrawer extends StatelessWidget {
     }
   }
 
-  Future<void> _rate(ScaffoldMessengerState messenger) async {
+  Future<void> _moreApps(ScaffoldMessengerState messenger) async {
+    // Original "More Apps" drawer item: the developer's Play Store page.
     var launched = false;
     try {
       launched = await launchUrl(
-        AppInfo.playStoreMarketUri,
+        Uri.parse(
+          'https://play.google.com/store/apps/developer?id=Finance+Club',
+        ),
         mode: LaunchMode.externalApplication,
       );
     } on Object {
       launched = false;
-    }
-    if (!launched) {
-      try {
-        launched = await launchUrl(
-          AppInfo.playStoreWebUri,
-          mode: LaunchMode.externalApplication,
-        );
-      } on Object {
-        launched = false;
-      }
     }
     if (!launched && messenger.mounted) {
       messenger.showSnackBar(
@@ -151,7 +162,7 @@ class AppDrawer extends StatelessWidget {
                       ),
                     ),
                   FadeSlideIn(
-                    delay: const Duration(milliseconds: 270),
+                    delay: const Duration(milliseconds: 135),
                     child: _DrawerItem(
                       icon: Icons.share_outlined,
                       label: 'Share App',
@@ -163,15 +174,43 @@ class AppDrawer extends StatelessWidget {
                     ),
                   ),
                   FadeSlideIn(
-                    delay: const Duration(milliseconds: 315),
+                    delay: const Duration(milliseconds: 180),
                     child: _DrawerItem(
                       icon: Icons.star_outline_rounded,
                       label: 'Rate Us',
                       onTap: () {
+                        final navigator = Navigator.of(context);
+                        navigator.pop();
+                        showRateUsDialog(navigator.context);
+                      },
+                    ),
+                  ),
+                  FadeSlideIn(
+                    delay: const Duration(milliseconds: 225),
+                    child: _DrawerItem(
+                      icon: _aboutItem.$1,
+                      label: _aboutItem.$2,
+                      onTap: () => navigate(_aboutItem.$3),
+                    ),
+                  ),
+                  FadeSlideIn(
+                    delay: const Duration(milliseconds: 270),
+                    child: _DrawerItem(
+                      icon: Icons.apps_rounded,
+                      label: 'More Apps',
+                      onTap: () {
                         final messenger = ScaffoldMessenger.of(context);
                         Navigator.of(context).pop();
-                        _rate(messenger);
+                        _moreApps(messenger);
                       },
+                    ),
+                  ),
+                  FadeSlideIn(
+                    delay: const Duration(milliseconds: 315),
+                    child: _DrawerItem(
+                      icon: _privacyItem.$1,
+                      label: _privacyItem.$2,
+                      onTap: () => navigate(_privacyItem.$3),
                     ),
                   ),
                 ],

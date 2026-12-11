@@ -32,6 +32,17 @@ void main() {
     expect(await service.load('object'), isEmpty);
   });
 
+  test('removes a single entry and leaves the rest untouched', () async {
+    final service = BillHistoryService();
+    await service.save('company', '1111111111');
+    await service.save('company', '2222222222');
+    await service.save('company', '3333333333');
+
+    await service.remove('company', '2222222222');
+
+    expect(await service.load('company'), ['3333333333', '1111111111']);
+  });
+
   test('keeps only string entries from a mixed list', () async {
     SharedPreferences.setMockInitialValues(<String, String>{
       'bill_reference_history_mixed': jsonEncode(['123', 4, null, '456']),

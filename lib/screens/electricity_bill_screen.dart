@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 
+import 'dart:async';
+
 import '../data/appliance_data.dart';
+import '../services/appliance_usage_store.dart';
 import '../ui/app_theme.dart';
 import '../ui/design.dart';
 import '../ui/motion.dart';
@@ -17,8 +20,33 @@ class ElectricityBillScreen extends StatefulWidget {
 }
 
 class _ElectricityBillScreenState extends State<ElectricityBillScreen> {
+  final _store = ApplianceUsageStore();
   final Map<String, ApplianceUsage> _appliances = {};
-  final _unitPriceController = TextEditingController(text: '50');
+  final _unitPriceController = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_loadPersisted());
+  }
+
+  /// Restores appliance entries and the unit price saved last session,
+  /// like the original app's SharedPrefHelper persistence.
+  Future<void> _loadPersisted() async {
+    final usages = await _store.loadAll(
+      applianceDefinitions.map((definition) => definition.name),
+    );
+    final priceText = await _store.loadUnitPriceText();
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _appliances.addAll(usages);
+      if (priceText.isNotEmpty && _unitPriceController.text.isEmpty) {
+        _unitPriceController.text = priceText;
+      }
+    });
+  }
 
   @override
   void dispose() {
@@ -42,6 +70,11 @@ class _ElectricityBillScreenState extends State<ElectricityBillScreen> {
         _appliances[definition.name] = result.usage!;
       }
     });
+    if (result.removed) {
+      unawaited(_store.remove(definition.name));
+    } else {
+      unawaited(_store.save(result.usage!));
+    }
   }
 
   void _calculate() {
@@ -51,12 +84,19 @@ class _ElectricityBillScreenState extends State<ElectricityBillScreen> {
       );
       return;
     }
-    final price = parseFiniteDouble(_unitPriceController.text);
-    if (price == null || price < 0) {
+    // Original semantics: an empty price falls back to 1.0 PKR/unit, a
+    // non-empty price is remembered for the next session.
+    final rawPrice = _unitPriceController.text.trim();
+    final parsedPrice = parseFiniteDouble(rawPrice);
+    if (rawPrice.isNotEmpty && (parsedPrice == null || parsedPrice < 0)) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Enter a valid unit price.')),
       );
       return;
+    }
+    final price = parsedPrice ?? 1.0;
+    if (rawPrice.isNotEmpty) {
+      unawaited(_store.saveUnitPriceText(rawPrice));
     }
 
     final estimate = estimateElectricityBill(_appliances.values, price);
@@ -86,6 +126,36 @@ class _ElectricityBillScreenState extends State<ElectricityBillScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              // Per-appliance breakdown, like the original result dialog's
+              // equipment list.
+              for (final usage in _appliances.values)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 3),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          '${usage.name} × ${formatNumber(usage.quantity)}',
+                          style: const TextStyle(fontSize: 13),
+                        ),
+                      ),
+                      Flexible(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            '${usage.dailyKwh.toStringAsFixed(2)} kWh/day',
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.forest,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              const Divider(height: 20),
               FadeSlideIn(
                 child: _EstimateRow(
                   'Daily',
@@ -115,6 +185,27 @@ class _ElectricityBillScreenState extends State<ElectricityBillScreen> {
                   'Yearly',
                   estimate.yearlyKwh,
                   estimate.yearlyCost,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  onPressed: () async {
+                    final messenger = ScaffoldMessenger.of(context);
+                    Navigator.of(context).pop();
+                    await _store.clearAll(
+                      applianceDefinitions.map((definition) => definition.name),
+                    );
+                    if (!mounted) {
+                      return;
+                    }
+                    setState(_appliances.clear);
+                    messenger.showSnackBar(
+                      const SnackBar(content: Text('Values Deleted')),
+                    );
+                  },
+                  child: const Text('Delete'),
                 ),
               ),
             ],

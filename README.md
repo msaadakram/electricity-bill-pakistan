@@ -1,6 +1,6 @@
 # Electricity Bill Pakistan (Flutter)
 
-Electricity Bill Pakistan (`com.electricitybillpakistan`, version 4.3.2+92) is a
+Electricity Bill Pakistan (`com.electricitybillpakistan`, version 4.3.6+96) is a
 Flutter reconstruction of the original Android *Electricity Bill Check* app.
 
 It bundles bill viewing for the Pakistani distribution companies with the
@@ -11,7 +11,7 @@ battery runtime, AC tonnage, water pump) that the original app ships.
 | --- | --- |
 | Application id | `com.electricitybillpakistan` |
 | Side-by-side id | `com.electricitybillpakistan.mod` (built with `APP_ID_SUFFIX=.mod`) |
-| Version | 4.3.2 (versionCode 92) |
+| Version | 4.3.6 (versionCode 96) |
 | Min SDK | 24 |
 | Launcher / splash | `assets/images/brand_mark.png`, `android/app/src/main/res/drawable*/splash_logo.png` |
 
@@ -60,7 +60,7 @@ lib/
   utils/      crypto helper and shared helpers
   widgets/    drawer, hero, company grid, footer, tools section
 android/      native project, splash resources, release signing config
-assets/       fonts, lottie animations, company and feature images
+assets/       fonts, company and feature images
 test/         unit, widget and golden screenshot tests
 store/        Play Store / App Store listing artwork
 dist/         signed release APKs
@@ -85,12 +85,19 @@ flutter build apk --release                              # com.electricitybillpa
 APP_ID_SUFFIX=.mod flutter build apk --release           # com.electricitybillpakistan.mod
 ```
 
-Both artifacts are written to `build/app/outputs/flutter-apk/app-release.apk`
-and copies are kept in `dist/`.
+Artifacts are written to `build/app/outputs/flutter-apk/app-release.apk`
+(app bundle: `build/app/outputs/bundle/release/app-release.aab`). Copy the
+artifacts you publish to `dist/` — that directory is git-ignored, so attach
+the files to a GitHub Release or upload them to the Play Console instead of
+committing binaries.
+
+Release builds fail during configuration if `android/key.properties` is
+missing, rather than silently producing a debug-signed artifact.
 
 > The keystore and `key.properties` are excluded through `.gitignore` on
 > purpose. Keep them in a password manager or a separate secret store, because
-> the same key must be reused for every update of the published app.
+> the same key must be reused for every update of the published app. Losing
+> the key means existing installs can never be updated in place.
 
 ## Tests
 

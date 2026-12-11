@@ -24,6 +24,16 @@ class BillHistoryService {
     }
   }
 
+  /// Removes a single saved reference (the original app lets users delete
+  /// individual history entries from its history list).
+  Future<void> remove(String companyId, String referenceNumber) async {
+    final preferences = await SharedPreferences.getInstance();
+    final history = (await load(companyId))
+        .where((entry) => entry != referenceNumber)
+        .toList(growable: false);
+    await preferences.setString('$_prefix$companyId', jsonEncode(history));
+  }
+
   Future<void> save(String companyId, String referenceNumber) async {
     final preferences = await SharedPreferences.getInstance();
     final history = (await load(companyId)).toList(growable: true);

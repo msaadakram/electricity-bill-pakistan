@@ -93,7 +93,10 @@ Future<void> _loadFonts() async {
 }
 
 Future<void> _writeShot(WidgetTester tester, String name) async {
-  await expectLater(find.byKey(_surfaceKey), matchesGoldenFile('shots/$name.png'));
+  await expectLater(
+    find.byKey(_surfaceKey),
+    matchesGoldenFile('shots/$name.png'),
+  );
 }
 
 class _StubFetcher implements BillFetcher {
@@ -149,17 +152,11 @@ void main() {
     double scrollBy = 0,
   }) async {
     if (scrollTo > 0) {
-      await tester.drag(
-        find.byType(Scrollable).first,
-        Offset(0, -scrollTo),
-      );
+      await tester.drag(find.byType(Scrollable).first, Offset(0, -scrollTo));
       await tester.pumpAndSettle();
     }
     if (scrollBy > 0) {
-      await tester.drag(
-        find.byType(Scrollable).first,
-        Offset(0, -scrollBy),
-      );
+      await tester.drag(find.byType(Scrollable).first, Offset(0, -scrollBy));
       await tester.pumpAndSettle();
     }
     await _writeShot(tester, name);

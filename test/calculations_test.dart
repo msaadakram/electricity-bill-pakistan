@@ -27,21 +27,23 @@ void main() {
     });
   });
 
-  group('solar panel count', () {
-    test('rounds up a partial panel', () {
-      expect(solarPanelsNeeded(totalWatts: 3800, panelWatt: 375), 11);
-    });
-
-    test('does not add a spare panel when the load divides evenly', () {
-      expect(solarPanelsNeeded(totalWatts: 3750, panelWatt: 375), 10);
-      expect(solarPanelsNeeded(totalWatts: 750, panelWatt: 375), 2);
+  group('solar load panel count', () {
+    test('rounds the quotient and adds one panel, like the original', () {
+      // Math.round(1000 / 375) + 1 = 3 + 1.
+      expect(solarLoadPanelsNeeded(totalWatts: 1000, panelWatt: 375), 4);
+      // Exact multiples still get the original's +1.
+      expect(solarLoadPanelsNeeded(totalWatts: 3750, panelWatt: 375), 11);
+      expect(solarLoadPanelsNeeded(totalWatts: 750, panelWatt: 375), 3);
     });
 
     test('returns zero for an empty load or an unusable panel rating', () {
-      expect(solarPanelsNeeded(totalWatts: 0, panelWatt: 375), 0);
-      expect(solarPanelsNeeded(totalWatts: 500, panelWatt: 0), 0);
-      expect(solarPanelsNeeded(totalWatts: double.infinity, panelWatt: 375), 0);
-      expect(solarPanelsNeeded(totalWatts: 1e308, panelWatt: 1e-308), 0);
+      expect(solarLoadPanelsNeeded(totalWatts: 0, panelWatt: 375), 0);
+      expect(solarLoadPanelsNeeded(totalWatts: 500, panelWatt: 0), 0);
+      expect(
+        solarLoadPanelsNeeded(totalWatts: double.infinity, panelWatt: 375),
+        0,
+      );
+      expect(solarLoadPanelsNeeded(totalWatts: 1e308, panelWatt: 1e-308), 0);
     });
   });
 
@@ -51,14 +53,13 @@ void main() {
         batteryCount: 9,
         batteryCapacityAh: 100,
         batteryVoltage: 12,
-        efficiency: 0.85,
         loadWatts: 500,
         wiring: BatteryWiring.single,
       );
 
       expect(estimate.totalCapacityAh, 100);
       expect(estimate.totalVoltage, 12);
-      expect(estimate.hours, closeTo(2.04, 0.0001));
+      expect(estimate.hours, closeTo(2.4, 0.0001));
     });
 
     test('series wiring multiplies voltage and keeps capacity', () {
@@ -66,14 +67,13 @@ void main() {
         batteryCount: 2,
         batteryCapacityAh: 100,
         batteryVoltage: 12,
-        efficiency: 0.85,
         loadWatts: 500,
         wiring: BatteryWiring.series,
       );
 
       expect(estimate.totalCapacityAh, 100);
       expect(estimate.totalVoltage, 24);
-      expect(estimate.hours, closeTo(4.08, 0.0001));
+      expect(estimate.hours, closeTo(4.8, 0.0001));
     });
 
     test('parallel wiring multiplies capacity and keeps voltage', () {
@@ -81,14 +81,13 @@ void main() {
         batteryCount: 2,
         batteryCapacityAh: 100,
         batteryVoltage: 12,
-        efficiency: 0.85,
         loadWatts: 500,
         wiring: BatteryWiring.parallel,
       );
 
       expect(estimate.totalCapacityAh, 200);
       expect(estimate.totalVoltage, 12);
-      expect(estimate.hours, closeTo(4.08, 0.0001));
+      expect(estimate.hours, closeTo(4.8, 0.0001));
     });
 
     test('a zero load yields zero hours instead of infinity', () {
@@ -96,12 +95,32 @@ void main() {
         batteryCount: 1,
         batteryCapacityAh: 100,
         batteryVoltage: 12,
-        efficiency: 0.85,
         loadWatts: 0,
         wiring: BatteryWiring.single,
       );
 
       expect(estimate.hours, 0);
+    });
+
+    test('unit prefixes convert into base units', () {
+      // 100000 mAh = 100 Ah; 12000 mV = 12 V; 0.5 KW = 500 W -> same 2.4 h.
+      final estimate = estimateBatteryBackup(
+        batteryCount: 1,
+        batteryCapacityAh: prefixedValue(100000, 1),
+        batteryVoltage: prefixedValue(12000, 1),
+        loadWatts: prefixedValue(0.5, 5),
+        wiring: BatteryWiring.single,
+      );
+
+      expect(estimate.hours, closeTo(2.4, 0.0001));
+      expect(prefixedValue(2, 0), 2);
+      expect(prefixedValue(2, 99), 2 * 1e9);
+    });
+
+    test('lengths convert to feet with the original factors', () {
+      expect(lengthToFeet(1, 0), 1);
+      expect(lengthToFeet(1, 1), closeTo(3.28084, 0.0001));
+      expect(lengthToFeet(12, 5), closeTo(1, 0.0001));
     });
   });
 
@@ -124,77 +143,54 @@ void main() {
       );
     });
 
-    test('sizes solar plant from load and stored energy', () {
+    test('sizes a solar plant with the original six-input model', () {
       final estimate = estimateSolarPlant(
-        numberOfBatteries: 2,
-        loadWatts: 1000,
-        batteryCapacityAh: 100,
+        totalLoadWatts: 1000,
         batteryVoltage: 12,
-        efficiency: 0.8,
+        batteryCapacityAh: 100,
+        requiredBackupHours: 5,
         panelWatt: 375,
-        sunHours: 5,
+        connectedLoad: 500,
       );
 
-      expect(estimate.inverterKw, closeTo(1.25, 0.0001));
-      expect(estimate.backupHours, closeTo(1.92, 0.0001));
-      expect(estimate.panelCount, 14);
+      // Inverter = load + 25%.
+      expect(estimate.inverterWatts, closeTo(1250, 0.0001));
+      // Single-battery backup = Ah x V / load.
+      expect(estimate.backupHoursSingleBattery, closeTo(1.2, 0.0001));
+      // Charging current = Ah / 10.
+      expect(estimate.chargingCurrentAmps, closeTo(10, 0.0001));
+      // Batteries needed = required backup / single-battery backup.
+      expect(estimate.batteryCount, closeTo(5 / 1.2, 0.0001));
+      // Solar wattage = V x charging current x batteries; panels = /375.
+      expect(estimate.solarWattage, closeTo(500, 0.0001));
+      expect(estimate.panelCount, closeTo(500 / 375, 0.0001));
+      // With connected load added.
+      expect(estimate.solarWattageWithConnectedLoad, closeTo(1000, 0.0001));
+      expect(estimate.panelCountWithConnectedLoad, closeTo(1000 / 375, 0.0001));
     });
 
-    test('solar plant panel sizing also avoids a spare panel', () {
-      final estimate = estimateSolarPlant(
-        numberOfBatteries: 1,
-        loadWatts: 3750,
-        batteryCapacityAh: 100,
+    test('solar plant survives a zero load and an unusable panel rating', () {
+      final zeroLoad = estimateSolarPlant(
+        totalLoadWatts: 0,
         batteryVoltage: 12,
-        efficiency: 0.85,
+        batteryCapacityAh: 100,
+        requiredBackupHours: 5,
         panelWatt: 375,
-        sunHours: 1,
+        connectedLoad: 500,
       );
+      expect(zeroLoad.backupHoursSingleBattery, 0);
+      expect(zeroLoad.batteryCount, 0);
 
-      expect(estimate.panelCount, 10);
-    });
-
-    test('solar plant honors an efficiency below ten percent', () {
-      final estimate = estimateSolarPlant(
-        numberOfBatteries: 1,
-        loadWatts: 100,
-        batteryCapacityAh: 100,
+      final badPanel = estimateSolarPlant(
+        totalLoadWatts: 1000,
         batteryVoltage: 12,
-        efficiency: 0.05,
-        panelWatt: 375,
-        sunHours: 5,
-      );
-
-      expect(estimate.backupHours, closeTo(0.6, 0.0001));
-    });
-
-    test('solar plant ignores an unusable panel rating', () {
-      final estimate = estimateSolarPlant(
-        numberOfBatteries: 1,
-        loadWatts: 1000,
         batteryCapacityAh: 100,
-        batteryVoltage: 12,
-        efficiency: 0.8,
+        requiredBackupHours: 5,
         panelWatt: double.infinity,
-        sunHours: 5,
+        connectedLoad: 500,
       );
-
-      expect(estimate.panelCount, 0);
-      expect(estimate.panelKw, 0);
-    });
-
-    test('solar plant survives a panel count that would overflow', () {
-      final estimate = estimateSolarPlant(
-        numberOfBatteries: 1,
-        loadWatts: 1e305,
-        batteryCapacityAh: 1,
-        batteryVoltage: 1,
-        efficiency: 0.8,
-        panelWatt: 1e-300,
-        sunHours: 5,
-      );
-
-      expect(estimate.panelCount, 0);
+      expect(badPanel.panelCount, 0);
+      expect(badPanel.panelCountWithConnectedLoad, 0);
     });
   });
 }

@@ -1,5 +1,6 @@
 import 'package:billchecker/app.dart';
 import 'package:billchecker/screens/calculator_hub_screen.dart';
+import 'package:billchecker/screens/home_screen.dart';
 import 'package:billchecker/screens/electricity_bill_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -42,7 +43,13 @@ void main() {
 
     expect(find.text('Reference No.'), findsOneWidget);
     expect(find.text('IESCO Bill'), findsOneWidget);
-    expect(find.text('13141131538600'), findsOneWidget);
+    // The sample number is a hint only — the field itself starts empty so
+    // it can never be submitted by accident.
+    expect(find.textContaining('13141131538600'), findsOneWidget);
+    final referenceField = tester.widget<TextField>(
+      find.byKey(const Key('reference-number-field')),
+    );
+    expect(referenceField.controller?.text, isEmpty);
   });
 
   testWidgets('home electricity tool opens the bill calculator directly', (
@@ -72,12 +79,38 @@ void main() {
 
     await tester.tap(find.byTooltip('Open navigation menu'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Electricity Calculators'));
+    await tester.tap(find.text('Electricity Calculator'));
     await tester.pumpAndSettle();
 
     expect(find.text('Calculators'), findsOneWidget);
     expect(find.text('Home Electricity Bill'), findsOneWidget);
     expect(find.text('Solar Plant For Your Home'), findsOneWidget);
+  });
+
+  testWidgets('first-run disclaimer then outside-Pakistan dialog', (
+    tester,
+  ) async {
+    HomeScreen.skipFirstRunDialogsForTesting = false;
+    addTearDown(() {
+      HomeScreen.skipFirstRunDialogsForTesting = true;
+    });
+    SharedPreferences.setMockInitialValues({});
+
+    await tester.pumpWidget(const BillCheckerApp());
+    await tester.pumpAndSettle();
+
+    // First launch: disclaimer dialog (barrier-dismiss disabled).
+    expect(find.textContaining('official provider websites:'), findsOneWidget);
+    await tester.tap(find.text('Close'));
+    await tester.pumpAndSettle();
+
+    // Then the outside-Pakistan question; YES switches the provider list.
+    // Also present as the home toggle label behind the dialog.
+    expect(find.text('Are you currently outside Pakistan?'), findsWidgets);
+    await tester.tap(find.text('YES'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Pay bills from outside Pakistan'), findsOneWidget);
   });
 
   testWidgets('outside Pakistan switch shows the overseas bill companies', (

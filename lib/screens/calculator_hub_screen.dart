@@ -1,13 +1,17 @@
 import 'package:flutter/material.dart';
 
+import '../models/company.dart';
+import '../services/bill_service.dart';
 import '../ui/app_theme.dart';
 import '../ui/design.dart';
 import '../ui/motion.dart';
 import '../widgets/section_heading.dart';
 import 'air_conditioner_screen.dart';
 import 'battery_life_screen.dart';
+import 'bill_web_view_screen.dart';
 import 'electricity_bill_screen.dart';
 import 'generator_screen.dart';
+import 'solar_load_screen.dart';
 import 'solar_plant_screen.dart';
 import 'water_pump_screen.dart';
 
@@ -58,6 +62,32 @@ class CalculatorHubScreen extends StatelessWidget {
         icon: Icons.water_drop_outlined,
         asset: 'assets/images/ic_water_pump.png',
         screen: WaterPumpScreen(),
+      ),
+      const _CalculatorEntry(
+        title: 'Solar Panel Load Estimation',
+        subtitle: 'Panels needed for the appliances you run',
+        icon: Icons.solar_power_outlined,
+        asset: 'assets/images/ic_solar_panel.png',
+        screen: SolarLoadScreen(),
+      ),
+      _CalculatorEntry(
+        title: 'Net Metering (Pakistan)',
+        subtitle: 'Rooftop solar net metering information',
+        icon: Icons.electrical_services_outlined,
+        asset: 'assets/images/ic_solar_panel.png',
+        screen: BillWebViewScreen(
+          company: const Company(
+            id: 'netmetering',
+            name: 'Net Metering (Pakistan)',
+            area: '',
+            logoAsset: '',
+            billCode: '',
+          ),
+          uri: Uri.parse('http://roshanpakistan.pk/net_metering/'),
+          referenceNumber: '',
+          userAgent: BillService.keUserAgent,
+          appBarTitle: 'Net Metering (Pakistan)',
+        ),
       ),
     ];
 

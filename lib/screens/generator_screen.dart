@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../data/appliance_data.dart';
+import '../services/appliance_usage_store.dart';
 import '../ui/app_theme.dart';
 import '../ui/design.dart';
 import '../ui/motion.dart';
@@ -17,7 +20,24 @@ class GeneratorScreen extends StatefulWidget {
 }
 
 class _GeneratorScreenState extends State<GeneratorScreen> {
+  final _store = ApplianceUsageStore();
   final Map<String, ApplianceUsage> _appliances = {};
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_loadPersisted());
+  }
+
+  Future<void> _loadPersisted() async {
+    final usages = await _store.loadAll(
+      applianceDefinitions.map((definition) => definition.name),
+    );
+    if (!mounted) {
+      return;
+    }
+    setState(() => _appliances.addAll(usages));
+  }
 
   Future<void> _edit(ApplianceDefinition definition) async {
     final result = await showAppliancePicker(
@@ -35,6 +55,11 @@ class _GeneratorScreenState extends State<GeneratorScreen> {
         _appliances[definition.name] = result.usage!;
       }
     });
+    if (result.removed) {
+      unawaited(_store.remove(definition.name));
+    } else {
+      unawaited(_store.save(result.usage!));
+    }
   }
 
   void _calculate() {
@@ -61,6 +86,35 @@ class _GeneratorScreenState extends State<GeneratorScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              // Per-appliance breakdown, like the original result dialog.
+              for (final usage in _appliances.values)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 3),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          '${usage.name} × ${formatNumber(usage.quantity)}',
+                          style: const TextStyle(fontSize: 13),
+                        ),
+                      ),
+                      Flexible(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            '${usage.runningWatts.toStringAsFixed(0)} W',
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.forest,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              const Divider(height: 20),
               FadeSlideIn(
                 child: TweenAnimationBuilder<double>(
                   tween: Tween<double>(begin: 0, end: watts),
@@ -82,20 +136,35 @@ class _GeneratorScreenState extends State<GeneratorScreen> {
               FadeSlideIn(
                 delay: const Duration(milliseconds: 90),
                 child: Text(
-                  '${(watts / 1000).toStringAsFixed(2)} kW running load',
+                  'Generator Size Should be greater than '
+                  '${(watts / 1000).toStringAsFixed(2)} KW',
+                  textAlign: TextAlign.center,
                   style: const TextStyle(
                     color: AppColors.muted,
                     fontWeight: FontWeight.w600,
+                    height: 1.45,
                   ),
                 ),
               ),
-              const SizedBox(height: 14),
-              FadeSlideIn(
-                delay: const Duration(milliseconds: 170),
-                child: const Text(
-                  'Choose a generator with at least this running load and additional starting headroom.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: AppColors.forest, height: 1.45),
+              const SizedBox(height: 8),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  onPressed: () async {
+                    final messenger = ScaffoldMessenger.of(context);
+                    Navigator.of(context).pop();
+                    await _store.clearAll(
+                      applianceDefinitions.map((definition) => definition.name),
+                    );
+                    if (!mounted) {
+                      return;
+                    }
+                    setState(_appliances.clear);
+                    messenger.showSnackBar(
+                      const SnackBar(content: Text('Values Deleted')),
+                    );
+                  },
+                  child: const Text('Delete'),
                 ),
               ),
             ],

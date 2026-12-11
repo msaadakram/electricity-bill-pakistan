@@ -78,8 +78,7 @@ class HomeToolsSection extends StatelessWidget {
             eyebrow: 'Energy tools',
             title: 'Save power. Save money.',
             titleSize: 30,
-            description:
-                'Every plan ships with its own calculator. Estimate consumption, size a generator or solar plant and find simple ways to cut the monthly bill.',
+            description: 'Every plan ships with its own calculator. Estimate consumption, size a generator or solar plant and find simple ways to cut the monthly bill.',
           ),
           const SizedBox(height: 22),
           LayoutBuilder(
@@ -109,9 +108,7 @@ class HomeToolsSection extends StatelessWidget {
                 ),
                 itemBuilder: (context, index) => FadeSlideIn(
                   delay: Duration(milliseconds: 55 * index),
-                  child: PressableScale(
-                    child: _ToolCard(entry: cards[index]),
-                  ),
+                  child: PressableScale(child: _ToolCard(entry: cards[index])),
                 ),
               );
             },
@@ -285,9 +282,8 @@ class _EnergySavingBanner extends StatelessWidget {
                       const SizedBox(height: 4),
                       Text(
                         'Ten practical ways to lower the monthly bill.',
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: AppColors.mint,
-                        ),
+                        style: Theme.of(context).textTheme.bodySmall
+                            ?.copyWith(color: AppColors.mint),
                       ),
                     ],
                   ),

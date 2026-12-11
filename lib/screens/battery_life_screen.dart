@@ -15,11 +15,14 @@ class BatteryLifeScreen extends StatefulWidget {
 
 class _BatteryLifeScreenState extends State<BatteryLifeScreen> {
   final _batteries = TextEditingController(text: '1');
-  final _capacity = TextEditingController(text: '100');
-  final _voltage = TextEditingController(text: '12');
-  final _load = TextEditingController(text: '500');
-  final _efficiency = TextEditingController(text: '85');
+  final _capacity = TextEditingController();
+  final _voltage = TextEditingController();
+  final _load = TextEditingController();
   String _connection = 'Single Battery';
+  int _loadUnit = 0;
+  int _capacityUnit = 0;
+  int _voltageUnit = 0;
+  int _resultTimeUnit = 0; // 0 = Hour, 1 = Minute (original time_units)
 
   @override
   void dispose() {
@@ -27,7 +30,6 @@ class _BatteryLifeScreenState extends State<BatteryLifeScreen> {
     _capacity.dispose();
     _voltage.dispose();
     _load.dispose();
-    _efficiency.dispose();
     super.dispose();
   }
 
@@ -36,7 +38,6 @@ class _BatteryLifeScreenState extends State<BatteryLifeScreen> {
     final capacity = parseFiniteDouble(_capacity.text);
     final voltage = parseFiniteDouble(_voltage.text);
     final load = parseFiniteDouble(_load.text);
-    final efficiencyInput = parseFiniteDouble(_efficiency.text);
 
     final wiring = switch (_connection) {
       'Series Batteries' => BatteryWiring.series,
@@ -50,21 +51,17 @@ class _BatteryLifeScreenState extends State<BatteryLifeScreen> {
             count >= 1 &&
             count == count.roundToDouble() &&
             count <= 64);
-    final efficiency = efficiencyInput == null ? null : efficiencyInput / 100;
     if (!countValid ||
         capacity == null ||
         capacity <= 0 ||
         voltage == null ||
         voltage <= 0 ||
         load == null ||
-        load <= 0 ||
-        efficiency == null ||
-        efficiency <= 0 ||
-        efficiency > 1) {
+        load <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
-            'Enter valid battery and load values. The number of batteries must be a whole number from 1 to 64, and efficiency must be greater than 0 and at most 100.',
+            'Enter valid battery and load values. The number of batteries must be a whole number from 1 to 64.',
           ),
         ),
       );
@@ -73,10 +70,9 @@ class _BatteryLifeScreenState extends State<BatteryLifeScreen> {
 
     final estimate = estimateBatteryBackup(
       batteryCount: count?.toInt() ?? 1,
-      batteryCapacityAh: capacity,
-      batteryVoltage: voltage,
-      efficiency: efficiency,
-      loadWatts: load,
+      batteryCapacityAh: prefixedValue(capacity, _capacityUnit),
+      batteryVoltage: prefixedValue(voltage, _voltageUnit),
+      loadWatts: prefixedValue(load, _loadUnit),
       wiring: wiring,
     );
     if (!estimate.hours.isFinite ||
@@ -90,6 +86,9 @@ class _BatteryLifeScreenState extends State<BatteryLifeScreen> {
       return;
     }
 
+    final minutes = _resultTimeUnit == 1;
+    final displayHours = minutes ? estimate.hours * 60 : estimate.hours;
+
     showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
@@ -100,7 +99,9 @@ class _BatteryLifeScreenState extends State<BatteryLifeScreen> {
             children: [
               ResultStat(
                 label: 'Backup time',
-                value: '${estimate.hours.toStringAsFixed(2)} hours',
+                value:
+                    '${displayHours.toStringAsFixed(2)} '
+                    '${minutes ? 'minutes' : 'hours'}',
                 icon: Icons.battery_charging_full_rounded,
               ),
               const SizedBox(height: 10),
@@ -139,7 +140,9 @@ class _BatteryLifeScreenState extends State<BatteryLifeScreen> {
                 const CalculatorIntro(
                   eyebrow: 'Battery backup',
                   title: 'How long will it run?',
-                  description: 'Enter the bank capacity, the load it carries and the discharge efficiency.',
+                  description:
+                      'Enter the bank capacity, voltage and the load it '
+                      'carries.',
                 ),
                 const SizedBox(height: 14),
                 SoftCard(
@@ -171,7 +174,12 @@ class _BatteryLifeScreenState extends State<BatteryLifeScreen> {
                                 .toList(),
                         onChanged: (value) {
                           if (value != null) {
-                            setState(() => _connection = value);
+                            setState(() {
+                              _connection = value;
+                              if (value == 'Single Battery') {
+                                _batteries.text = '1';
+                              }
+                            });
                           }
                         },
                       ),
@@ -185,18 +193,45 @@ class _BatteryLifeScreenState extends State<BatteryLifeScreen> {
                             : null,
                         wholeNumber: true,
                       ),
-                      _Field(
+                      UnitNumberField(
+                        controller: _load,
+                        label: 'Load',
+                        units: wattUnitLabels,
+                        unitIndex: _loadUnit,
+                        onUnitChanged: (value) =>
+                            setState(() => _loadUnit = value),
+                      ),
+                      UnitNumberField(
                         controller: _capacity,
-                        label: 'Battery capacity (Ah)',
+                        label: 'Battery capacity',
+                        units: ampereHourUnitLabels,
+                        unitIndex: _capacityUnit,
+                        onUnitChanged: (value) =>
+                            setState(() => _capacityUnit = value),
                       ),
-                      _Field(
+                      UnitNumberField(
                         controller: _voltage,
-                        label: 'Battery voltage (V)',
+                        label: 'Battery voltage',
+                        units: voltageUnitLabels,
+                        unitIndex: _voltageUnit,
+                        onUnitChanged: (value) =>
+                            setState(() => _voltageUnit = value),
                       ),
-                      _Field(controller: _load, label: 'Load (W)'),
-                      _Field(
-                        controller: _efficiency,
-                        label: 'Discharge efficiency (%)',
+                      DropdownButtonFormField<int>(
+                        initialValue: _resultTimeUnit,
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                          labelText: 'Result time unit',
+                        ),
+                        items: const [
+                          DropdownMenuItem(value: 0, child: Text('Hour')),
+                          DropdownMenuItem(value: 1, child: Text('Minute')),
+                        ],
+                        onChanged: (value) {
+                          if (value != null) {
+                            setState(() => _resultTimeUnit = value);
+                          }
+                        },
                       ),
                     ],
                   ),

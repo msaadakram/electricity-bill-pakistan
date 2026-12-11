@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:lottie/lottie.dart';
 
 import 'app_theme.dart';
 import 'motion.dart';
@@ -46,10 +47,10 @@ class _LaunchRevealState extends State<LaunchReveal>
     }
     _controller = AnimationController(vsync: this, duration: _duration)
       ..addStatusListener(_handleStatus);
-    // Decode the brand mark during the first frames so the opening screen
-    // never shows an empty placeholder where the logo should be.
+    // Decode the splash artwork during the first frames so the opening
+    // screen never flashes an empty background.
     unawaited(
-      precacheImage(const AssetImage('assets/images/brand_mark.png'), context),
+      precacheImage(const AssetImage('assets/images/splash_a.jpg'), context),
     );
     _controller.forward();
   }
@@ -119,104 +120,58 @@ class _LaunchOverlay extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final markOpacity = Curves.easeOut.transform(_span(progress, 0.00, 0.26));
-    final markScale =
-        0.78 + 0.22 * Curves.easeOutBack.transform(_span(progress, 0.00, 0.54));
-    final halo = Curves.easeOutCubic.transform(_span(progress, 0.08, 0.62));
-    final wordOpacity = Curves.easeOut.transform(_span(progress, 0.20, 0.48));
-    final wordSlide =
-        12 * (1 - Curves.easeOutCubic.transform(_span(progress, 0.20, 0.52)));
-    final rule = Curves.easeOutCubic.transform(_span(progress, 0.06, 0.58));
+    // Mirrors the original splash screen: splash artwork background, a
+    // white title band sliding in, then the looping lightning Lottie
+    // fading in behind it (the original starts the animation when the
+    // title slide finishes).
+    final bandOpacity = Curves.easeOut.transform(_span(progress, 0.00, 0.26));
+    final bandSlide =
+        24 * (1 - Curves.easeOutCubic.transform(_span(progress, 0.00, 0.30)));
+    final lottieOpacity = Curves.easeOut.transform(_span(progress, 0.26, 0.54));
 
-    return ColoredBox(
-      // Pure white (see class doc): neutral on every display and seamless
-      // with the native splash, whose window background is now white too.
-      color: Colors.white,
-      child: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SizedBox(
-              width: 132,
-              height: 132,
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  Opacity(
-                    opacity: (1 - halo) * 0.5,
-                    child: Container(
-                      width: 96 + 32 * halo,
-                      height: 96 + 32 * halo,
-                      decoration: const BoxDecoration(
-                        shape: BoxShape.circle,
-                        gradient: RadialGradient(
-                          colors: [AppColors.mint, Colors.white],
-                        ),
-                      ),
-                    ),
-                  ),
-                  Opacity(
-                    opacity: markOpacity,
-                    child: Transform.scale(
-                      scale: markScale,
-                      child: Image.asset(
-                        'assets/images/brand_mark.png',
-                        width: 84,
-                        height: 84,
-                        fit: BoxFit.contain,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 18),
-            Opacity(
-              opacity: wordOpacity,
-              child: Transform.translate(
-                offset: Offset(0, wordSlide),
-                // Scale down instead of wrapping at large system text sizes
-                // so the one-line brand word never breaks across lines.
-                child: const FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    'ELECTRICITY BILL PAKISTAN',
-                    maxLines: 1,
-                    softWrap: false,
-                    style: TextStyle(
-                      fontFamily: AppTheme.bodyFont,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 3.4,
-                      color: AppColors.forest,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 9),
-            Opacity(
-              opacity: wordOpacity,
-              child: Container(
-                width: 132,
-                height: 3,
-                alignment: Alignment.centerLeft,
-                child: FractionallySizedBox(
-                  widthFactor: rule,
-                  child: Container(
-                    decoration: BoxDecoration(
-                      // primaryText stays this visible on white (5.9:1);
-                      // primary was only 2.4:1.
-                      color: AppColors.primaryText,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        Image.asset('assets/images/splash_a.jpg', fit: BoxFit.cover),
+        Opacity(
+          opacity: 0.2 * lottieOpacity,
+          child: Lottie.asset(
+            'assets/lottie/lightening2.json',
+            fit: BoxFit.cover,
+            repeat: true,
+          ),
         ),
-      ),
+        Center(
+          child: Opacity(
+            opacity: bandOpacity,
+            child: Transform.translate(
+              offset: Offset(0, bandSlide),
+              child: Container(
+                width: double.infinity,
+                height: 120,
+                color: Colors.white.withValues(alpha: 0.8),
+                alignment: Alignment.center,
+                child: const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 16),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      'Electricity Bill Viewer',
+                      maxLines: 1,
+                      softWrap: false,
+                      style: TextStyle(
+                        fontFamily: AppTheme.displayFont,
+                        fontSize: 30,
+                        color: AppColors.primary,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

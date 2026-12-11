@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:billchecker/data/company_data.dart';
 import 'package:billchecker/screens/battery_life_screen.dart';
@@ -272,11 +273,23 @@ void main() {
       ),
     );
     await tester.pump(const Duration(milliseconds: 900));
-    await tester.scrollUntilVisible(
-      find.byType(DropdownButtonFormField<String>),
-      200,
-      scrollable: find.byType(Scrollable).first,
-    );
+    // BatteryLifeScreen has two dropdowns (connection + battery type), so
+    // scrollUntilVisible on the type finder is ambiguous and `.first`
+    // throws while the field is still off-screen/unbuilt. Drag the list
+    // until the connection dropdown is built, then tap it.
+    final dropdowns = find.byType(DropdownButtonFormField<String>);
+    for (var drags = 0; drags < 10; drags++) {
+      if (dropdowns.evaluate().isNotEmpty) {
+        // Keep scrolling until the field is clear of the bottom action bar.
+        final center = tester.getCenter(dropdowns.first);
+        if (center.dy > 100 && center.dy < 480) {
+          break;
+        }
+      }
+      await tester.drag(find.byType(Scrollable).first, const Offset(0, -200));
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(dropdowns, findsWidgets);
     await tester.pump(const Duration(milliseconds: 300));
     await tester.tap(find.byType(DropdownButtonFormField<String>).first);
     await tester.pumpAndSettle();
@@ -337,5 +350,82 @@ void main() {
     );
     expect(isExternalSchemeUrl(''), isFalse);
     expect(isExternalSchemeUrl('not a uri'), isFalse);
+  });
+
+  test('only HTTPS pages may load inside the bill web view', () {
+    expect(
+      isSecureHttpsUrl('https://bill.pitc.com.pk/iescobill/general'),
+      isTrue,
+    );
+    expect(isSecureHttpsUrl('HTTPS://example.com/bill'), isTrue);
+    expect(isSecureHttpsUrl('http://example.com/bill'), isFalse);
+    expect(isSecureHttpsUrl('tel:+924212345678'), isFalse);
+    expect(isSecureHttpsUrl(''), isFalse);
+    expect(isSecureHttpsUrl('not a uri'), isFalse);
+  });
+
+  test('legacy HTTP bill hosts are allowed, other HTTP hosts are not', () {
+    // The original app loads LESCO's BillNew.aspx and the net-metering
+    // site over plain HTTP; everything else stays HTTPS-only.
+    expect(
+      isAllowedBillUrl('http://www.lesco.gov.pk:36269/BillNew.aspx'),
+      isTrue,
+    );
+    expect(isAllowedBillUrl('http://roshanpakistan.pk/net_metering/'), isTrue);
+    expect(
+      isAllowedBillUrl('https://bill.pitc.com.pk/iescobill/general'),
+      isTrue,
+    );
+    expect(isAllowedBillUrl('http://example.com/bill'), isFalse);
+    expect(isAllowedBillUrl('http://lesco.gov.pk.evil.example/bill'), isFalse);
+    expect(isAllowedBillUrl('tel:+924212345678'), isFalse);
+    expect(isAllowedBillUrl(''), isFalse);
+  });
+
+  test('QR trigger JS and CAPTCHA helpers match the original web flow', () {
+    final triggerJs = buildQrTriggerJs(billQrTriggerClass);
+    expect(triggerJs, contains('__billQrPopupState'));
+    expect(triggerJs, contains(billQrTriggerClass));
+    expect(triggerJs, contains('scan charges qr'));
+    expect(billCaptchaCaptureJs, contains(billCaptchaImageId));
+    expect(billCaptchaCaptureJs, contains('toDataURL'));
+
+    // Base64 of the 8-byte PNG signature.
+    final png = decodeCaptchaDataUrl('data:image/png;base64,iVBORw0KGgo=');
+    expect(png, isNotNull);
+    expect(png!.sublist(0, 4), [0x89, 0x50, 0x4E, 0x47]);
+    expect(decodeCaptchaDataUrl('not-a-data-url'), isNull);
+    expect(decodeCaptchaDataUrl('data:image/png;base64,###'), isNull);
+
+    expect(unwrapJsValue('"FOUND"'), 'FOUND');
+    expect(unwrapJsValue('FOUND'), 'FOUND');
+    expect(unwrapJsValue(null), '');
+    expect(jsBoolResult(true), isTrue);
+    expect(jsBoolResult('true'), isTrue);
+    expect(jsBoolResult(false), isFalse);
+  });
+
+  test('cropPngToSelection crops and re-encodes PNG bytes', () async {
+    // Build a tiny 4x2 PNG in-memory.
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder);
+    canvas.drawRect(
+      const Rect.fromLTWH(0, 0, 4, 2),
+      Paint()..color = const Color(0xFF116335),
+    );
+    final picture = recorder.endRecording();
+    final image = await picture.toImage(4, 2);
+    final data = await image.toByteData(format: ui.ImageByteFormat.png);
+    final pngBytes = data!.buffer.asUint8List();
+
+    final cropped = await cropPngToSelection(
+      pngBytes,
+      const Rect.fromLTRB(0, 0, 0.5, 1),
+    );
+    expect(cropped, isNotNull);
+    final codec = await ui.instantiateImageCodec(cropped!);
+    final frame = await codec.getNextFrame();
+    expect(frame.image.width, 2);
+    expect(frame.image.height, 2);
   });
 }

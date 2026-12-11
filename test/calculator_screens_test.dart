@@ -139,7 +139,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('1000 W'), findsOneWidget);
-      expect(find.text('3 panels'), findsOneWidget);
+      // 1000 W at 375 W nameplate sized at 80% field yield (300 W) -> 4.
+      expect(find.text('4 panels'), findsOneWidget);
     });
 
     testWidgets('rejects a non-numeric appliance count', (tester) async {
@@ -182,16 +183,21 @@ void main() {
   });
 
   group('battery life calculator', () {
-    testWidgets('shows backup time for the default single battery', (
+    testWidgets('shows backup time for a single 100Ah 12V battery', (
       tester,
     ) async {
       await pumpScreen(tester, const BatteryLifeScreen());
 
+      // Field order: batteries, load, capacity, voltage (original layout).
+      await tester.enterText(find.byType(TextField).at(1), '500');
+      await tester.enterText(find.byType(TextField).at(2), '100');
+      await tester.enterText(find.byType(TextField).at(3), '12');
       await tester.tap(find.text('Calculate Battery Life'));
       await tester.pumpAndSettle();
 
-      expect(find.text('2.04 hours'), findsOneWidget);
-      expect(find.text('100 Ah at 12 V'), findsOneWidget);
+      // Original formula: 100 Ah x 12 V / 500 W = 2.4 hours.
+      expect(find.text('2.40 hours'), findsOneWidget);
+      expect(find.textContaining('100 Ah at 12 V'), findsOneWidget);
     });
 
     testWidgets('ignores a stale count when switched back to one battery', (
@@ -211,10 +217,13 @@ void main() {
       await tester.tap(find.text('Single Battery').last);
       await tester.pumpAndSettle();
 
+      await tester.enterText(find.byType(TextField).at(1), '500');
+      await tester.enterText(find.byType(TextField).at(2), '100');
+      await tester.enterText(find.byType(TextField).at(3), '12');
       await tester.tap(find.text('Calculate Battery Life'));
       await tester.pumpAndSettle();
 
-      expect(find.text('2.04 hours'), findsOneWidget);
+      expect(find.text('2.40 hours'), findsOneWidget);
     });
 
     testWidgets('uses a whole-number keyboard for the battery count', (
@@ -246,8 +255,9 @@ void main() {
     testWidgets('rejects values whose energy would overflow', (tester) async {
       await pumpScreen(tester, const BatteryLifeScreen());
 
-      await tester.enterText(find.byType(TextField).at(1), '1e308');
+      await tester.enterText(find.byType(TextField).at(1), '500');
       await tester.enterText(find.byType(TextField).at(2), '1e308');
+      await tester.enterText(find.byType(TextField).at(3), '12');
 
       await tester.tap(find.text('Calculate Battery Life'));
       await tester.pumpAndSettle();
@@ -258,12 +268,49 @@ void main() {
   });
 
   group('solar plant calculator', () {
+    // Field order (original layout): total load, battery voltage,
+    // battery capacity, required backup time, solar panel watt,
+    // connected load to solar panel.
+    Future<void> fillSolarPlant(
+      WidgetTester tester, {
+      String load = '1000',
+      String voltage = '12',
+      String capacity = '100',
+      String backup = '5',
+      String panel = '375',
+      String connected = '500',
+    }) async {
+      await tester.enterText(find.byType(TextField).at(0), load);
+      await tester.enterText(find.byType(TextField).at(1), voltage);
+      await tester.enterText(find.byType(TextField).at(2), capacity);
+      await tester.enterText(find.byType(TextField).at(3), backup);
+      await tester.enterText(find.byType(TextField).at(4), panel);
+      await tester.enterText(find.byType(TextField).at(5), connected);
+    }
+
+    testWidgets('sizes the plant with the original six-input model', (
+      tester,
+    ) async {
+      await pumpScreen(tester, const SolarPlantScreen());
+      await fillSolarPlant(tester);
+
+      await tester.tap(find.text('Calculate Solar Plant'));
+      await tester.pumpAndSettle();
+
+      // Inverter = 1000 x 1.25; single-battery backup = 100x12/1000.
+      expect(find.textContaining('1250 watts'), findsOneWidget);
+      expect(find.textContaining('1.20 hours'), findsOneWidget);
+      // Batteries needed = 5 / 1.2 = 4.17 -> displayed rounded down to 4.
+      expect(find.textContaining('4 battery'), findsOneWidget);
+      // Solar wattage 12 x 10 x 4.17 = 500 W -> 1.33 -> 1 panel.
+      expect(find.textContaining('1 panels'), findsOneWidget);
+    });
+
     testWidgets('rejects a load that overflows the panel calculation', (
       tester,
     ) async {
       await pumpScreen(tester, const SolarPlantScreen());
-
-      await tester.enterText(find.byType(TextField).at(1), '1e308');
+      await fillSolarPlant(tester, load: '1e308', capacity: '1e308');
 
       await tester.tap(find.text('Calculate Solar Plant'));
       await tester.pumpAndSettle();
@@ -276,26 +323,12 @@ void main() {
       tester,
     ) async {
       await pumpScreen(tester, const SolarPlantScreen());
-
-      await tester.enterText(find.byType(TextField).at(1), '1e305');
-      await tester.enterText(find.byType(TextField).at(6), '1e-300');
+      await fillSolarPlant(tester, panel: '1e-320');
 
       await tester.tap(find.text('Calculate Solar Plant'));
       await tester.pumpAndSettle();
 
       expect(find.textContaining('too large'), findsOneWidget);
-      expect(find.text('Solar plant estimate'), findsNothing);
-    });
-
-    testWidgets('rejects more than 64 batteries', (tester) async {
-      await pumpScreen(tester, const SolarPlantScreen());
-
-      await tester.enterText(find.byType(TextField).at(0), '65');
-
-      await tester.tap(find.text('Calculate Solar Plant'));
-      await tester.pumpAndSettle();
-
-      expect(find.textContaining('between 1 and 64'), findsOneWidget);
       expect(find.text('Solar plant estimate'), findsNothing);
     });
   });

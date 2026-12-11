@@ -50,3 +50,12 @@ app.*.map.json
 
 # Golden test failure artifacts
 /test/failures/
+
+# Release signing secrets — never commit these (see README 'Release builds')
+android/key.properties
+*.jks
+*.keystore
+
+# Built release artifacts — publish via GitHub Releases / Play Console,
+# do not commit binaries to git
+/dist/
