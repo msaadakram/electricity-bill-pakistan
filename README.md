@@ -1,6 +1,6 @@
 # Electricity Bill Pakistan (Flutter)
 
-Electricity Bill Pakistan (`com.electricitybillpakistan`, version 4.3.6+96) is a
+Electricity Bill Pakistan (`com.electricitybillpakistan`, version 4.3.7+97) is a
 Flutter reconstruction of the original Android *Electricity Bill Check* app.
 
 It bundles bill viewing for the Pakistani distribution companies with the
@@ -11,7 +11,7 @@ battery runtime, AC tonnage, water pump) that the original app ships.
 | --- | --- |
 | Application id | `com.electricitybillpakistan` |
 | Side-by-side id | `com.electricitybillpakistan.mod` (built with `APP_ID_SUFFIX=.mod`) |
-| Version | 4.3.6 (versionCode 96) |
+| Version | 4.3.7 (versionCode 97) |
 | Min SDK | 24 |
 | Launcher / splash | `assets/images/brand_mark.png`, `android/app/src/main/res/drawable*/splash_logo.png` |
 
@@ -30,6 +30,7 @@ flutter run            # or: flutter build apk
 | Company selection | `screens/home_screen.dart` | Distribution companies, plus the water, internet and electricity companies payable from outside Pakistan |
 | Duplicate bill | `screens/reference_screen.dart` → `screens/bill_web_view_screen.dart` | Reference numbers are remembered per company in `services/bill_history_service.dart` |
 | Bill details | `screens/bill_detail_screen.dart` | Structured bill from the bill inquiry service, with the payment page as a fallback |
+| Bill PDF | `screens/bill_pdf_screen.dart` + `services/bill_pdf_service.dart` | Professional PDF statement generated from the bill data, with in-app preview, print and share; WebView bills use the system print dialog (Save as PDF) |
 | Calculators | `screens/calculator_hub_screen.dart` | Bill estimate, generator, solar plant, battery, AC, water pump |
 | Solar load estimation | `screens/solar_load_screen.dart` | Appliance based load planning |
 | Info | `screens/info_screen.dart` | About, disclaimer and privacy policy |

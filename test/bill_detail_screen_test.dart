@@ -106,6 +106,12 @@ void main() {
       find.text('Applicable Charges (PKR): N/A\nFed Payment: N/A'),
       findsOneWidget,
     );
+    // PDF actions: app-bar shortcut plus View/Share buttons in the body.
+    expect(find.byTooltip('View bill as PDF'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('View PDF'), 200);
+    await tester.pumpAndSettle();
+    expect(find.text('View PDF'), findsOneWidget);
+    expect(find.text('Share PDF'), findsOneWidget);
   });
 
   testWidgets('colours an unpaid bill like the original status chip', (

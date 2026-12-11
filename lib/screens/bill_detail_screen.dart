@@ -1,11 +1,17 @@
+import 'dart:async';
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
+import 'package:printing/printing.dart';
 
 import '../models/bill_detail.dart';
 import '../models/company.dart';
 import '../services/bill_api_service.dart';
+import '../services/bill_pdf_service.dart';
 import '../ui/app_theme.dart';
 import '../ui/design.dart';
 import '../ui/motion.dart';
+import 'bill_pdf_screen.dart';
 import 'bill_web_view_screen.dart';
 
 /// Shows the bill information returned by the bill inquiry service.
@@ -38,8 +44,48 @@ class BillDetailScreen extends StatefulWidget {
 }
 
 class _BillDetailScreenState extends State<BillDetailScreen> {
+  final _pdfService = const BillPdfService();
   BillInquiryResult? _result;
   bool _loading = true;
+
+  Future<Uint8List> _generatePdfBytes(BillDetail bill) async {
+    final logoBytes = await _pdfService.loadCompanyLogoBytes(widget.company);
+    return _pdfService.generate(
+      bill: bill,
+      company: widget.company,
+      referenceNumber: widget.referenceNumber,
+      logoBytes: logoBytes,
+    );
+  }
+
+  void _openPdfPreview(BillDetail bill) {
+    Navigator.of(context).push(
+      AppPageRoute<void>(
+        builder: (context) => BillPdfScreen(
+          bill: bill,
+          company: widget.company,
+          referenceNumber: widget.referenceNumber,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _sharePdf(BillDetail bill) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final bytes = await _generatePdfBytes(bill);
+      await Printing.sharePdf(
+        bytes: bytes,
+        filename: billPdfFileName(widget.company, widget.referenceNumber),
+      );
+    } on Object {
+      if (mounted) {
+        messenger.showSnackBar(
+          const SnackBar(content: Text('Could not share the PDF.')),
+        );
+      }
+    }
+  }
 
   @override
   void initState() {
@@ -87,9 +133,21 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final result = _result;
+    final bill = result is BillInquirySuccess ? result.bill : null;
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppBar(title: const Text('Detail')),
+      appBar: AppBar(
+        title: const Text('Detail'),
+        actions: [
+          if (bill != null)
+            IconButton(
+              tooltip: 'View bill as PDF',
+              icon: const Icon(Icons.picture_as_pdf_outlined),
+              onPressed: () => _openPdfPreview(bill),
+            ),
+        ],
+      ),
       body: _buildBody(context),
     );
   }
@@ -111,7 +169,12 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
       return const _LoadingView();
     }
 
-    return _BillContent(bill: result.bill, company: widget.company);
+    return _BillContent(
+      bill: result.bill,
+      company: widget.company,
+      onViewPdf: () => _openPdfPreview(result.bill),
+      onSharePdf: () => unawaited(_sharePdf(result.bill)),
+    );
   }
 }
 
@@ -202,10 +265,17 @@ class _ErrorView extends StatelessWidget {
 }
 
 class _BillContent extends StatelessWidget {
-  const _BillContent({required this.bill, required this.company});
+  const _BillContent({
+    required this.bill,
+    required this.company,
+    required this.onViewPdf,
+    required this.onSharePdf,
+  });
 
   final BillDetail bill;
   final Company company;
+  final VoidCallback onViewPdf;
+  final VoidCallback onSharePdf;
 
   Color _statusColor(BillStatusKind kind) => switch (kind) {
     // Token instead of a duplicated hex literal: the warning token now
@@ -382,6 +452,32 @@ class _BillContent extends StatelessWidget {
                 ),
               ],
             ),
+          ),
+        ),
+        const SizedBox(height: 14),
+        FadeSlideIn(
+          delay: const Duration(milliseconds: 330),
+          child: Row(
+            children: [
+              Expanded(
+                child: PillButton(
+                  label: 'View PDF',
+                  icon: Icons.picture_as_pdf_outlined,
+                  expand: true,
+                  onPressed: onViewPdf,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: PillButton(
+                  label: 'Share PDF',
+                  icon: Icons.share_outlined,
+                  variant: PillVariant.outline,
+                  expand: true,
+                  onPressed: onSharePdf,
+                ),
+              ),
+            ],
           ),
         ),
       ],

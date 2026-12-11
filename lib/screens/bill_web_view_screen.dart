@@ -676,7 +676,7 @@ class _BillWebViewScreenState extends State<BillWebViewScreen> {
           actions: [
             if (_loaded && _error == null) ...[
               IconButton(
-                tooltip: 'Print bill',
+                tooltip: 'Print or save as PDF',
                 icon: const Icon(Icons.print_outlined),
                 onPressed: () => unawaited(_printBillPage()),
               ),
