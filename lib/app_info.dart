@@ -13,4 +13,9 @@ abstract final class AppInfo {
   static Uri get playStoreWebUri => Uri.parse(
     'https://play.google.com/store/apps/details?id=$playStoreAppId',
   );
+
+  /// Public Privacy Policy page hosted on GitHub Pages (same text as the
+  /// in-app Privacy Policy screen, in full).
+  static const privacyPolicyUrl =
+      'https://msaadakram.github.io/electricity-bill-pakistan/privacy.html';
 }

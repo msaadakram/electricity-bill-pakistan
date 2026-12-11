@@ -1,6 +1,7 @@
 import 'package:billchecker/app.dart';
 import 'package:billchecker/screens/calculator_hub_screen.dart';
 import 'package:billchecker/screens/home_screen.dart';
+import 'package:billchecker/screens/info_screen.dart';
 import 'package:billchecker/screens/electricity_bill_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -111,6 +112,19 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Pay bills from outside Pakistan'), findsOneWidget);
+  });
+
+  testWidgets('privacy page offers the hosted online policy', (tester) async {
+    await tester.pumpWidget(MaterialApp(home: InfoScreen.privacy()));
+    await tester.pumpAndSettle();
+
+    await tester.scrollUntilVisible(
+      find.text('View online privacy policy'),
+      200,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('View online privacy policy'), findsOneWidget);
+    expect(find.text('Your privacy'), findsOneWidget);
   });
 
   testWidgets('outside Pakistan switch shows the overseas bill companies', (

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
+import '../app_info.dart';
 import '../ui/app_theme.dart';
 import '../ui/design.dart';
 import '../ui/motion.dart';
@@ -9,6 +11,7 @@ class InfoScreen extends StatelessWidget {
     required this.title,
     required this.icon,
     required this.sections,
+    this.onlineUrl,
     super.key,
   });
 
@@ -45,6 +48,7 @@ class InfoScreen extends StatelessWidget {
   factory InfoScreen.privacy() => const InfoScreen(
     title: 'Privacy Policy',
     icon: Icons.privacy_tip_outlined,
+    onlineUrl: AppInfo.privacyPolicyUrl,
     sections: [
       InfoSection(
         heading: 'Your privacy',
@@ -64,6 +68,33 @@ class InfoScreen extends StatelessWidget {
   final String title;
   final IconData icon;
   final List<InfoSection> sections;
+
+  /// Optional public web URL for the full text of this page.
+  final String? onlineUrl;
+
+  Future<void> _openOnline(BuildContext context) async {
+    final url = onlineUrl;
+    if (url == null) {
+      return;
+    }
+    final messenger = ScaffoldMessenger.of(context);
+    var launched = false;
+    try {
+      launched = await launchUrl(
+        Uri.parse(url),
+        mode: LaunchMode.externalApplication,
+      );
+    } on Object {
+      launched = false;
+    }
+    if (!launched) {
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text('Could not open the privacy policy page.'),
+        ),
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -111,6 +142,18 @@ class InfoScreen extends StatelessWidget {
                       ),
                     ],
                   ),
+                ),
+              ),
+            ),
+          if (onlineUrl != null)
+            FadeSlideIn(
+              delay: Duration(milliseconds: 90 + 70 * sections.length),
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 16),
+                child: OutlinedButton.icon(
+                  onPressed: () => _openOnline(context),
+                  icon: const Icon(Icons.open_in_new_rounded),
+                  label: const Text('View online privacy policy'),
                 ),
               ),
             ),
